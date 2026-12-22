@@ -1232,3 +1232,53 @@ func TestIsInactiveOldPeerReapedWithNoActivity(t *testing.T) {
 
 	assert.True(t, p.isInactive(), "peer older than timeout with no send/receive should be inactive")
 }
+
+func TestReliableMessageResendWhileNewMessagesKeepArriving(t *testing.T) {
+	ctx, tm, tp, done := newTestTransport(t, true, mockGoodTransport, mockGetStateOk)
+	defer done()
+
+	tm.reliableMessageResend = 300 * time.Millisecond
+	mockActivateDeactivateOk(tp)
+
+	// Nothing is ever acked, so the first message must be sent a second time
+	var firstMessageID string
+	firstMessageSends := 0
+	resent := make(chan struct{}, 1)
+	tp.Functions.SendMessage = func(ctx context.Context, req *prototk.SendMessageRequest) (*prototk.SendMessageResponse, error) {
+		if firstMessageID == "" {
+			firstMessageID = req.Message.MessageId
+		}
+		if req.Message.MessageId == firstMessageID {
+			firstMessageSends++
+			if firstMessageSends == 2 {
+				resent <- struct{}{}
+			}
+		}
+		return nil, nil
+	}
+
+	timeout := time.After(5 * time.Second)
+	for {
+		// Send new messages more often than the resend interval
+		err := tm.persistence.Transaction(ctx, func(ctx context.Context, dbTX persistence.DBTX) error {
+			return tm.SendReliable(ctx, dbTX, &pldapi.ReliableMessage{
+				MessageType: pldapi.RMTState.Enum(),
+				Node:        "node2",
+				Metadata: pldtypes.JSONString(&components.StateDistribution{
+					Domain:          "domain1",
+					ContractAddress: pldtypes.RandAddress().String(),
+					SchemaID:        pldtypes.RandHex(32),
+					StateID:         pldtypes.RandHex(32),
+				}),
+			})
+		})
+		require.NoError(t, err)
+		select {
+		case <-resent:
+			return
+		case <-timeout:
+			t.Fatal("unacked message was not resent")
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+}

@@ -580,6 +580,10 @@ func (p *peer) sender() {
 		// We send/resend any reliable messages queued up first
 		err := p.tm.reliableScanRetry.Do(p.ctx, func(attempt int) (retryable bool, err error) {
 			err = p.reliableMessageScan(checkNew)
+			if err == nil && checkNew {
+				// New messages reset the resend timer, so check here whether a full scan is due
+				err = p.reliableMessageScan(false)
+			}
 			if err != nil && p.sendFailureThresholdExceeded() {
 				return false, err
 			}
