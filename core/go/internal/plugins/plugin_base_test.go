@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
 	"testing"
 	"time"
 
@@ -647,4 +648,47 @@ func TestDomainSendResponseWrongID(t *testing.T) {
 func TestNewPluginError(t *testing.T) {
 	pErr := NewPluginError(prototk.Header_INVALID_INPUT, errors.New("pop"))
 	require.EqualError(t, pErr, "pop")
+}
+
+func TestDomainRequestFailsWhenStreamEnds(t *testing.T) {
+
+	waitForRegister := make(chan plugintk.DomainAPI, 1)
+
+	tdm := &testDomainManager{
+		domains: map[string]plugintk.Plugin{
+			"domain1": &mockPlugin[prototk.DomainMessage]{
+				t:              t,
+				connectFactory: domainConnectFactory,
+				headerAccessor: domainHeaderAccessor,
+				customResponses: func(req *prototk.DomainMessage) []*prototk.DomainMessage {
+					// Exit the plugin, closing its connection, without responding
+					runtime.Goexit()
+					return nil
+				},
+			},
+		},
+	}
+	tdm.domainRegistered = func(name string, toDomain components.DomainManagerToDomain) (plugintk.DomainCallbacks, error) {
+		waitForRegister <- toDomain
+		return tdm, nil
+	}
+
+	_, _, done := newTestDomainPluginManager(t, &testManagers{
+		testDomainManager: tdm,
+	})
+	defer done()
+
+	domainAPI := <-waitForRegister
+	reqErr := make(chan error, 1)
+	go func() {
+		_, err := domainAPI.InitDomain(context.Background(), &prototk.InitDomainRequest{})
+		reqErr <- err
+	}()
+
+	select {
+	case err := <-reqErr:
+		assert.Regexp(t, "PD020100", err)
+	case <-time.After(20 * time.Second):
+		t.Fatal("request still waiting after the plugin stream ended")
+	}
 }

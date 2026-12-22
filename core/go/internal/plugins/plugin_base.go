@@ -254,6 +254,8 @@ func (ph *pluginHandler[M]) send(msg plugintk.PluginMessage[M]) {
 }
 
 func (ph *pluginHandler[M]) close() {
+	// The stream has ended, so no more responses can arrive for the requests that are in flight
+	ph.inflight.Close()
 	ph.cancelCtx()
 	<-ph.senderDone
 }
