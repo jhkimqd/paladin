@@ -62,6 +62,7 @@ type txManager struct {
 	domainMgr           components.DomainManager
 	stateMgr            components.StateManager
 	identityResolver    components.IdentityResolver
+	transportMgr        components.TransportManager
 	blockIndexer        blockindexer.BlockIndexer
 	rpcEventStreams     *rpcEventStreams
 	txCache             cache.Cache[uuid.UUID, *components.ResolvedTransaction]
@@ -102,7 +103,8 @@ func (tm *txManager) PostInit(c components.AllComponents) error {
 	tm.stateMgr = c.StateManager()
 	tm.identityResolver = c.IdentityResolver()
 	tm.blockIndexer = c.BlockIndexer()
-	tm.localNodeName = c.TransportManager().LocalNodeName()
+	tm.transportMgr = c.TransportManager()
+	tm.localNodeName = tm.transportMgr.LocalNodeName()
 
 	err := tm.loadReceiptListeners()
 	return err

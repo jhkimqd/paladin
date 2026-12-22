@@ -210,10 +210,11 @@ func TestPersistDispatchBatch_WithStateDistributions(t *testing.T) {
 
 func TestPersistDispatchBatch_WithPublicDispatch_LocalBinding(t *testing.T) {
 	ctx := context.Background()
-	sp, mp, _, pubTxMgr, _ := newTestSyncPoints(t, "node1")
+	sp, mp, _, pubTxMgr, transportMgr := newTestSyncPoints(t, "node1")
 
 	txID := uuid.New()
 	localID := uint64(42)
+	transportMgr.On("ReleaseReliable", mock.Anything, mock.Anything, []uuid.UUID{txID}).Return(nil)
 	pubTxMgr.On("WriteNewTransactions", mock.Anything, mock.Anything, mock.Anything).Return([]*pldapi.PublicTx{{LocalID: &localID}}, nil)
 
 	mp.Mock.ExpectBegin()
@@ -254,10 +255,11 @@ func TestPersistDispatchBatch_CallerCtxCancelledStillCommits(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	sp, mp, _, pubTxMgr, _ := newTestSyncPoints(t, "node1")
+	sp, mp, _, pubTxMgr, transportMgr := newTestSyncPoints(t, "node1")
 
 	txID := uuid.New()
 	localID := uint64(42)
+	transportMgr.On("ReleaseReliable", mock.Anything, mock.Anything, []uuid.UUID{txID}).Return(nil)
 	pubTxMgr.On("WriteNewTransactions", mock.Anything, mock.Anything, mock.Anything).Return([]*pldapi.PublicTx{{LocalID: &localID}}, nil)
 
 	// The batch must still be written and committed despite the cancelled caller ctx.
@@ -364,18 +366,53 @@ func TestPersistDispatchBatch_WithPrivateDispatch_Remote(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestBuildDispatchOperation_HoldsStatesForChainedTransaction(t *testing.T) {
+	sp, _, _, _, _ := newTestSyncPoints(t, "node1")
+
+	stateDistributions := []*components.StateDistribution{
+		{IdentityLocator: "sender@node2"},
+		{IdentityLocator: "receiver@node3"},
+	}
+	stateHolds := func(dispatch *TransactionDispatch) map[string]*uuid.UUID {
+		op := sp.buildDispatchOperation(t.Context(), &PendingDispatch{Dispatch: dispatch, StateDistributions: stateDistributions})
+		holds := make(map[string]*uuid.UUID)
+		for _, msg := range op.preparedReliableMsgs {
+			if msg.MessageType == pldapi.RMTState.Enum() {
+				holds[msg.Node] = msg.HeldFor
+			}
+		}
+		return holds
+	}
+
+	// The chained transaction might fail, so only the original sender is sent the states straight away
+	chainedTxID := uuid.New()
+	assert.Equal(t, map[string]*uuid.UUID{"node2": nil, "node3": &chainedTxID}, stateHolds(&TransactionDispatch{
+		PrivateDispatches: []*components.ChainedPrivateTransaction{{
+			OriginalSenderLocator: "sender@node2",
+			NewTransaction: &components.ValidatedTransaction{
+				ResolvedTransaction: components.ResolvedTransaction{
+					Transaction: &pldapi.Transaction{ID: &chainedTxID},
+				},
+			},
+		}},
+	}))
+
+	assert.Equal(t, map[string]*uuid.UUID{"node2": nil, "node3": nil}, stateHolds(&TransactionDispatch{}))
+}
+
 // TestPersistDispatchBatch_MultipleCommitInSingleFlush appends several dispatches for the same contract to
 // one batch and asserts they all commit in a single DB transaction (one Begin/Commit) with the public
 // transactions written in Append order (gapless-nonce ordering).
 func TestPersistDispatchBatch_MultipleCommitInSingleFlush(t *testing.T) {
 	ctx := context.Background()
-	sp, mp, _, pubTxMgr, _ := newTestSyncPoints(t, "node1")
+	sp, mp, _, pubTxMgr, transportMgr := newTestSyncPoints(t, "node1")
 
 	contractAddr := *pldtypes.RandAddress()
 	const n = 3
 	txIDs := make([]uuid.UUID, n)
 	for i := range txIDs {
 		txIDs[i] = uuid.New()
+		transportMgr.On("ReleaseReliable", mock.Anything, mock.Anything, []uuid.UUID{txIDs[i]}).Return(nil)
 	}
 
 	var writeOrder []uuid.UUID

@@ -112,7 +112,12 @@ type TransportManager interface {
 	//
 	// The message is persisted to the DB in the supplied transaction, then sent on the wire with indefinite retry
 	// including over node restart, until an ack is returned from the remote node.
+	//
+	// If HeldFor is set on the message, it is persisted but not sent until ReleaseReliable is called for that transaction.
 	SendReliable(ctx context.Context, dbTX persistence.DBTX, msg ...*pldapi.ReliableMessage) (err error)
+
+	// Allows any reliable messages held for the supplied transactions to be sent, once the DB transaction commits.
+	ReleaseReliable(ctx context.Context, dbTX persistence.DBTX, heldFor ...uuid.UUID) error
 
 	QueryReliableMessages(ctx context.Context, dbTX persistence.DBTX, jq *query.QueryJSON) ([]*pldapi.ReliableMessage, error)
 	QueryReliableMessageAcks(ctx context.Context, dbTX persistence.DBTX, jq *query.QueryJSON) ([]*pldapi.ReliableMessageAck, error)

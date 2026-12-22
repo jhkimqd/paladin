@@ -1352,6 +1352,8 @@ func TestHandleSequencingActivityOk(t *testing.T) {
 					sqlmock.AnyArg(),
 				).
 				WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(1))
+			// Any messages held for the dispatched transaction are released
+			mc.db.Mock.ExpectQuery("SELECT.*reliable_msgs.*held_for").WillReturnRows(sqlmock.NewRows([]string{}))
 			mc.db.Mock.ExpectCommit()
 		},
 	)
@@ -1424,6 +1426,46 @@ func TestHandleSequencingActivityFail(t *testing.T) {
 					sqlmock.AnyArg(),
 				).
 				WillReturnError(fmt.Errorf("pop"))
+			mc.db.Mock.ExpectRollback()
+		},
+	)
+	defer done()
+
+	sequencingActivity := &components.SequencingActivity{
+		TransactionID:  uuid.New(),
+		ActivityType:   string(pldapi.SequencerActivityType_Dispatch),
+		SequencingNode: "node2",
+		Timestamp:      pldtypes.TimestampNow(),
+	}
+
+	msg := testReceivedReliableMsg(RMHMessageTypeSequencingActivity, sequencingActivity)
+
+	p, err := tm.getPeer(ctx, "node2", false)
+	require.NoError(t, err)
+
+	err = tm.persistence.Transaction(ctx, func(ctx context.Context, dbTX persistence.DBTX) error {
+		_, err = tm.handleReliableMsgBatch(ctx, dbTX, []*reliableMsgOp{
+			{p: p, msg: msg},
+		})
+		return err
+	})
+	require.Regexp(t, "pop", err)
+}
+
+func TestHandleSequencingActivityReleaseFail(t *testing.T) {
+	ctx, tm, _, done := newTestTransport(t, false,
+		func(mc *mockComponents, conf *pldconf.TransportManagerInlineConfig) {
+			mc.db.Mock.ExpectBegin()
+			mc.db.Mock.ExpectQuery(`INSERT INTO "sequencer_activities"`).
+				WithArgs(
+					sqlmock.AnyArg(),
+					sqlmock.AnyArg(),
+					sqlmock.AnyArg(),
+					sqlmock.AnyArg(),
+					sqlmock.AnyArg(),
+				).
+				WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(1))
+			mc.db.Mock.ExpectQuery("SELECT.*reliable_msgs.*held_for").WillReturnError(fmt.Errorf("pop"))
 			mc.db.Mock.ExpectRollback()
 		},
 	)

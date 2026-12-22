@@ -413,6 +413,7 @@ func (p *peer) reliableMessageScan(checkNew bool) error {
 			Joins("Ack").
 			Where(`"Ack"."time" IS NULL`).
 			Where("node", p.Name).
+			Where(`"held_for" IS NULL`).
 			Limit(pageSize)
 		if lastPageEnd != nil {
 			query = query.Where("sequence > ?", *lastPageEnd)

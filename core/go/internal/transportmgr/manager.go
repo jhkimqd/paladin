@@ -381,6 +381,50 @@ func (tm *transportManager) SendReliable(ctx context.Context, dbTX persistence.D
 
 }
 
+// See docs in components package
+func (tm *transportManager) ReleaseReliable(ctx context.Context, dbTX persistence.DBTX, heldFor ...uuid.UUID) error {
+	ctx = log.WithComponent(ctx, "transportmanager")
+	var released []*pldapi.ReliableMessage
+	err := dbTX.DB(ctx).
+		Where(`"held_for" IN ?`, heldFor).
+		Order("sequence ASC").
+		Find(&released).
+		Error
+	if err != nil || len(released) == 0 {
+		return err
+	}
+	err = dbTX.DB(ctx).
+		Model(&pldapi.ReliableMessage{}).
+		Where(`"held_for" IN ?`, heldFor).
+		Update("held_for", nil).
+		Error
+	if err != nil {
+		return err
+	}
+
+	minSeqPerNode := make(map[string]uint64)
+	for _, msg := range released {
+		if _, ok := minSeqPerNode[msg.Node]; !ok {
+			minSeqPerNode[msg.Node] = msg.Sequence
+		}
+	}
+	dbTX.AddPostCommit(func(ctx context.Context) {
+		for nodeName, minSeq := range minSeqPerNode {
+			// The peer might have been deactivated since the message was persisted. Activating it can block, so we do not
+			// wait. If it fails the message is sent the next time the peer is activated, like any other reliable message.
+			go func() {
+				p, err := tm.getPeer(tm.bgCtx, nodeName, true)
+				if err != nil {
+					log.L(tm.bgCtx).Warnf("Released messages for node %s will be sent when it is next activated: %s", nodeName, err)
+					return
+				}
+				p.notifyPersistedMsgAvailableFromSeq(minSeq)
+			}()
+		}
+	})
+	return nil
+}
+
 func (tm *transportManager) writeAcks(ctx context.Context, dbTX persistence.DBTX, acks ...*pldapi.ReliableMessageAck) error {
 	for _, ack := range acks {
 		log.L(ctx).Infof("ack received for message %s", ack.MessageID)

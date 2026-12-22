@@ -56,6 +56,7 @@ type ReliableMessage struct {
 	Node        string                             `docstruct:"ReliableMessage" json:"node"            gorm:"column:node"`                         // The node id to send the message to
 	MessageType pldtypes.Enum[ReliableMessageType] `docstruct:"ReliableMessage" json:"messageType"     gorm:"column:msg_type"`
 	Metadata    pldtypes.RawJSON                   `docstruct:"ReliableMessage" json:"metadata"        gorm:"column:metadata"`
+	HeldFor     *uuid.UUID                         `docstruct:"ReliableMessage" json:"-"               gorm:"column:held_for"` // not sent until the transaction with this ID is dispatched
 	Ack         *ReliableMessageAckNoMsgID         `docstruct:"ReliableMessage" json:"ack,omitempty"   gorm:"foreignKey:MessageID;references:ID;"`
 }
 
