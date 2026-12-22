@@ -16,9 +16,11 @@ package plugintk
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/LFDT-Paladin/paladin/config/pkg/confutil"
 	"github.com/LFDT-Paladin/paladin/toolkit/pkg/prototk"
@@ -363,4 +365,48 @@ func TestClosePluginRunsOnContextCancellation(t *testing.T) {
 	<-transportDone
 
 	require.GreaterOrEqual(t, stopCalls.Load(), int32(1), "expected StopTransport to run during cancellation shutdown")
+}
+
+func TestResponseLargerThanGRPCDefault(t *testing.T) {
+	_, tc, tcDone := newTestController(t)
+	defer tcDone()
+
+	waitForCallbacks := make(chan DomainCallbacks, 1)
+	domain := NewDomain(func(callbacks DomainCallbacks) DomainAPI {
+		waitForCallbacks <- callbacks
+		return &DomainAPIBase{&DomainAPIFunctions{}}
+	})
+	defer domain.Stop()
+
+	stateData := strings.Repeat("a", 5*1024*1024)
+	tc.fakeDomainController = func(bss grpc.BidiStreamingServer[prototk.DomainMessage, prototk.DomainMessage]) error {
+		for {
+			req, err := bss.Recv()
+			if err != nil {
+				return err
+			}
+			_ = bss.Send(&prototk.DomainMessage{
+				Header: &prototk.Header{
+					PluginId:      req.Header.PluginId,
+					MessageId:     uuid.NewString(),
+					CorrelationId: &req.Header.MessageId,
+					MessageType:   prototk.Header_RESPONSE_TO_PLUGIN,
+				},
+				ResponseToDomain: &prototk.DomainMessage_FindAvailableStatesRes{
+					FindAvailableStatesRes: &prototk.FindAvailableStatesResponse{
+						States: []*prototk.StoredState{{DataJson: stateData}},
+					},
+				},
+			})
+		}
+	}
+
+	go domain.Run("unix:"+tc.socketFile, uuid.NewString())
+	callbacks := <-waitForCallbacks
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	res, err := callbacks.FindAvailableStates(ctx, &prototk.FindAvailableStatesRequest{})
+	require.NoError(t, err)
+	assert.Len(t, res.States[0].DataJson, len(stateData))
 }

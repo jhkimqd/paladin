@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -647,4 +648,55 @@ func TestDomainSendResponseWrongID(t *testing.T) {
 func TestNewPluginError(t *testing.T) {
 	pErr := NewPluginError(prototk.Header_INVALID_INPUT, errors.New("pop"))
 	require.EqualError(t, pErr, "pop")
+}
+
+func TestDomainResponseLargerThanGRPCDefault(t *testing.T) {
+
+	waitForRegister := make(chan plugintk.DomainAPI, 1)
+	revertReason := strings.Repeat("a", 5*1024*1024)
+
+	tdm := &testDomainManager{
+		domains: map[string]plugintk.Plugin{
+			"domain1": &mockPlugin[prototk.DomainMessage]{
+				t:              t,
+				connectFactory: domainConnectFactory,
+				headerAccessor: domainHeaderAccessor,
+				customResponses: func(req *prototk.DomainMessage) []*prototk.DomainMessage {
+					return []*prototk.DomainMessage{{
+						Header: &prototk.Header{
+							PluginId:      req.Header.PluginId,
+							MessageId:     uuid.NewString(),
+							CorrelationId: &req.Header.MessageId,
+							MessageType:   prototk.Header_RESPONSE_FROM_PLUGIN,
+						},
+						ResponseFromDomain: &prototk.DomainMessage_AssembleTransactionRes{
+							AssembleTransactionRes: &prototk.AssembleTransactionResponse{
+								AssemblyResult: prototk.AssembleTransactionResponse_REVERT,
+								RevertReason:   &revertReason,
+							},
+						},
+					}}
+				},
+				expectClose: func(err error) {},
+			},
+		},
+	}
+	tdm.domainRegistered = func(name string, toDomain components.DomainManagerToDomain) (plugintk.DomainCallbacks, error) {
+		waitForRegister <- toDomain
+		return tdm, nil
+	}
+
+	_, _, done := newTestDomainPluginManager(t, &testManagers{
+		testDomainManager: tdm,
+	})
+	defer done()
+
+	domainAPI := <-waitForRegister
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	atr, err := domainAPI.AssembleTransaction(ctx, &prototk.AssembleTransactionRequest{
+		Transaction: &prototk.TransactionSpecification{},
+	})
+	require.NoError(t, err)
+	assert.Len(t, *atr.RevertReason, len(revertReason))
 }

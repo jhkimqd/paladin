@@ -284,6 +284,7 @@
                  .eventLoopGroup(new NioEventLoopGroup())
                  .channelType(NioDomainSocketChannel.class)
                  .usePlaintext()
+                 .maxInboundMessageSize(Integer.MAX_VALUE)
                  .build();
      }
  }

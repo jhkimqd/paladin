@@ -17,6 +17,7 @@ package plugintk
 import (
 	"context"
 	"errors"
+	"math"
 	"strings"
 	"time"
 
@@ -114,7 +115,10 @@ func (pr *pluginRun[M]) run() error {
 	}()
 
 	// Create the long-lived bi-directional stream to the plugin controller
-	conn, err := grpc.NewClient(pr.pi.connString, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	conn, err := grpc.NewClient(pr.pi.connString,
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(math.MaxInt32)),
+	)
 	if err == nil {
 		pr.stream, err = pr.pi.connect(conn)
 	}

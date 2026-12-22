@@ -18,6 +18,7 @@ import (
 	"context"
 	"fmt"
 	iofs "io/fs"
+	"math"
 	"net"
 	"os"
 	"strings"
@@ -199,7 +200,8 @@ func (pm *pluginManager) Start() (err error) {
 		log.L(ctx).Error("failed to listen: ", err)
 		return err
 	}
-	pm.server = grpc.NewServer()
+	// A message can contain the whole state of a private contract
+	pm.server = grpc.NewServer(grpc.MaxRecvMsgSize(math.MaxInt32))
 
 	prototk.RegisterPluginControllerServer(pm.server, pm)
 
