@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/LFDT-Paladin/paladin/config/pkg/confutil"
@@ -572,4 +573,68 @@ func TestSendReliableFail(t *testing.T) {
 	})
 	require.Regexp(t, "pop", err)
 
+}
+
+func TestReleaseReliableNothingHeld(t *testing.T) {
+	ctx, tm, _, done := newTestTransport(t, true)
+	defer done()
+
+	err := tm.persistence.Transaction(ctx, func(ctx context.Context, dbTX persistence.DBTX) error {
+		return tm.ReleaseReliable(ctx, dbTX, uuid.New())
+	})
+	require.NoError(t, err)
+}
+
+func TestReleaseReliableQueryFail(t *testing.T) {
+	ctx, tm, _, done := newTestTransport(t, false, func(mc *mockComponents, conf *pldconf.TransportManagerInlineConfig) {
+		mc.db.Mock.ExpectBegin()
+		mc.db.Mock.ExpectQuery("SELECT.*reliable_msgs").WillReturnError(fmt.Errorf("pop"))
+		mc.db.Mock.ExpectRollback()
+	})
+	defer done()
+
+	err := tm.persistence.Transaction(ctx, func(ctx context.Context, dbTX persistence.DBTX) error {
+		return tm.ReleaseReliable(ctx, dbTX, uuid.New())
+	})
+	require.Regexp(t, "pop", err)
+}
+
+func TestReleaseReliableUpdateFail(t *testing.T) {
+	ctx, tm, _, done := newTestTransport(t, false, func(mc *mockComponents, conf *pldconf.TransportManagerInlineConfig) {
+		mc.db.Mock.ExpectBegin()
+		mc.db.Mock.ExpectQuery("SELECT.*reliable_msgs").WillReturnRows(sqlmock.NewRows([]string{"sequence", "node"}).AddRow(12345, "node2"))
+		mc.db.Mock.ExpectExec("UPDATE.*reliable_msgs").WillReturnError(fmt.Errorf("pop"))
+		mc.db.Mock.ExpectRollback()
+	})
+	defer done()
+
+	err := tm.persistence.Transaction(ctx, func(ctx context.Context, dbTX persistence.DBTX) error {
+		return tm.ReleaseReliable(ctx, dbTX, uuid.New())
+	})
+	require.Regexp(t, "pop", err)
+}
+
+func TestReleaseReliablePeerActivationFail(t *testing.T) {
+	ctx, tm, tp, done := newTestTransport(t, false, mockGoodTransport, func(mc *mockComponents, conf *pldconf.TransportManagerInlineConfig) {
+		mc.db.Mock.ExpectBegin()
+		mc.db.Mock.ExpectQuery("SELECT.*reliable_msgs").WillReturnRows(sqlmock.NewRows([]string{"sequence", "node"}).AddRow(12345, "node2"))
+		mc.db.Mock.ExpectExec("UPDATE.*reliable_msgs").WillReturnResult(sqlmock.NewResult(0, 1))
+		mc.db.Mock.ExpectCommit()
+	})
+	defer done()
+
+	tp.Functions.ActivatePeer = func(ctx context.Context, anr *prototk.ActivatePeerRequest) (*prototk.ActivatePeerResponse, error) {
+		return nil, fmt.Errorf("pop")
+	}
+
+	// The release is committed, so the message is sent when the peer is next activated
+	err := tm.persistence.Transaction(ctx, func(ctx context.Context, dbTX persistence.DBTX) error {
+		return tm.ReleaseReliable(ctx, dbTX, uuid.New())
+	})
+	require.NoError(t, err)
+	require.Eventually(t, func() bool {
+		tm.peersLock.RLock()
+		defer tm.peersLock.RUnlock()
+		return tm.peers["node2"] != nil && tm.peers["node2"].OutboundError != nil
+	}, 5*time.Second, time.Millisecond)
 }

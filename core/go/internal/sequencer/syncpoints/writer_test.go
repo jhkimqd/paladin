@@ -883,10 +883,11 @@ func TestRunBatch_WithLocalSequencerActivities(t *testing.T) {
 	mp, err := mockpersistence.NewSQLMockProvider()
 	require.NoError(t, err)
 
+	transportMgr := componentsmocks.NewTransportManager(t)
 	s := &syncPoints{
 		txMgr:        componentsmocks.NewTXManager(t),
 		pubTxMgr:     componentsmocks.NewPublicTxManager(t),
-		transportMgr: componentsmocks.NewTransportManager(t),
+		transportMgr: transportMgr,
 	}
 
 	mp.Mock.ExpectQuery("INSERT.*sequencer_activities").
@@ -895,6 +896,7 @@ func TestRunBatch_WithLocalSequencerActivities(t *testing.T) {
 	dbTX := mp.P.NOTX()
 	contractAddr := pldtypes.RandAddress()
 	txID := uuid.New()
+	transportMgr.On("ReleaseReliable", mock.Anything, mock.Anything, []uuid.UUID{txID}).Return(nil)
 	values := []*syncPointOperation{
 		{
 			contractAddress: *contractAddr,
@@ -914,6 +916,46 @@ func TestRunBatch_WithLocalSequencerActivities(t *testing.T) {
 	results, err := s.runBatch(ctx, dbTX, values)
 	require.NoError(t, err)
 	assert.Equal(t, 1, len(results))
+}
+
+func TestRunBatch_ReleaseReliableError(t *testing.T) {
+	ctx := context.Background()
+	mp, err := mockpersistence.NewSQLMockProvider()
+	require.NoError(t, err)
+
+	transportMgr := componentsmocks.NewTransportManager(t)
+	s := &syncPoints{
+		txMgr:        componentsmocks.NewTXManager(t),
+		pubTxMgr:     componentsmocks.NewPublicTxManager(t),
+		transportMgr: transportMgr,
+	}
+
+	mp.Mock.ExpectQuery("INSERT.*sequencer_activities").
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(1))
+
+	dbTX := mp.P.NOTX()
+	contractAddr := pldtypes.RandAddress()
+	txID := uuid.New()
+	transportMgr.On("ReleaseReliable", mock.Anything, mock.Anything, []uuid.UUID{txID}).Return(errors.New("pop"))
+	values := []*syncPointOperation{
+		{
+			contractAddress: *contractAddr,
+			dispatchOperations: []*dispatchOperation{{
+				localSequencerActivites: []*components.SequencingActivity{
+					{
+						SubjectID:      uuid.New().String(),
+						TransactionID:  txID,
+						ActivityType:   "dispatch",
+						SequencingNode: "node1",
+					},
+				},
+			}},
+		},
+	}
+
+	results, err := s.runBatch(ctx, dbTX, values)
+	require.ErrorContains(t, err, "pop")
+	assert.Nil(t, results)
 }
 
 func TestRunBatch_WithLocalSequencerActivitiesError(t *testing.T) {

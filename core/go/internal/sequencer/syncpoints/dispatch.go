@@ -145,11 +145,20 @@ func (s *syncPoints) buildDispatchOperation(ctx context.Context, pd *PendingDisp
 
 	for _, stateDistribution := range pd.StateDistributions {
 		node, _ := pldtypes.PrivateIdentityLocator(stateDistribution.IdentityLocator).Node(ctx, false)
-		preparedReliableMsgs = append(preparedReliableMsgs, &pldapi.ReliableMessage{
+		msg := &pldapi.ReliableMessage{
 			Node:        node,
 			MessageType: pldapi.RMTState.Enum(),
 			Metadata:    pldtypes.JSONString(stateDistribution),
-		})
+		}
+		// The chained transaction can still be refused, so other nodes must not be sent the states until it is dispatched.
+		// The original sender's node assembled the states, and needs them as soon as the transaction confirms.
+		for _, chained := range dispatch.PrivateDispatches {
+			senderNode, _ := pldtypes.PrivateIdentityLocator(chained.OriginalSenderLocator).Node(ctx, false)
+			if node != senderNode {
+				msg.HeldFor = chained.NewTransaction.Transaction.ID
+			}
+		}
+		preparedReliableMsgs = append(preparedReliableMsgs, msg)
 	}
 
 	// Allocate dispatch IDs early so we can distribute sequencer dispatch records with a remote ID that correlates to the dispatch ID
@@ -343,6 +352,11 @@ func (s *syncPoints) writeDispatchOperations(ctx context.Context, dbTX persisten
 			if err := seqcommon.WriteSequencingActivities(ctx, dbTX, op.localSequencerActivites); err != nil {
 				log.L(ctx).Errorf("Error persisting local sequencer activities: %s", err)
 				return err
+			}
+			if dispatched := seqcommon.DispatchedTransactions(op.localSequencerActivites); len(dispatched) > 0 {
+				if err := s.transportMgr.ReleaseReliable(ctx, dbTX, dispatched...); err != nil {
+					return err
+				}
 			}
 		}
 

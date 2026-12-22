@@ -380,6 +380,11 @@ func (tm *transportManager) handleReliableMsgBatch(ctx context.Context, dbTX per
 		if err := seqcommon.WriteSequencingActivities(ctx, dbTX, sequencingActivitiesToPersist); err != nil {
 			return nil, err
 		}
+		if dispatched := seqcommon.DispatchedTransactions(sequencingActivitiesToPersist); len(dispatched) > 0 {
+			if err := tm.ReleaseReliable(ctx, dbTX, dispatched...); err != nil {
+				return nil, err
+			}
+		}
 	}
 
 	// We use a post-commit handler to send back any acks to the other side that are required

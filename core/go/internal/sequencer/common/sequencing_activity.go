@@ -20,6 +20,7 @@ import (
 
 	"github.com/LFDT-Paladin/paladin/core/internal/components"
 	"github.com/LFDT-Paladin/paladin/core/pkg/persistence"
+	"github.com/LFDT-Paladin/paladin/sdk/go/pkg/pldapi"
 	"github.com/LFDT-Paladin/paladin/sdk/go/pkg/pldtypes"
 	"github.com/google/uuid"
 )
@@ -57,4 +58,15 @@ func WriteSequencingActivities(ctx context.Context, dbTX persistence.DBTX, seque
 		Table("sequencer_activities").
 		Create(dbActivities).
 		Error
+}
+
+// DispatchedTransactions returns the transactions that the activities show have been dispatched to the base ledger.
+func DispatchedTransactions(sequencingActivities []*components.SequencingActivity) []uuid.UUID {
+	var txIDs []uuid.UUID
+	for _, activity := range sequencingActivities {
+		if activity.ActivityType == string(pldapi.SequencerActivityType_Dispatch) {
+			txIDs = append(txIDs, activity.TransactionID)
+		}
+	}
+	return txIDs
 }

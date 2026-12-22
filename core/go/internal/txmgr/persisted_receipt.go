@@ -202,6 +202,19 @@ func (tm *txManager) FinalizeTransactions(ctx context.Context, dbTX persistence.
 			Where(`"chained_transaction" IN ?`, transactionIDs).
 			Find(&chainingRecords).
 			Error
+		// Release any states of the original transaction that are still held. They are normally released when the chained
+		// transaction is dispatched to the base ledger, which does not happen if it has a chained transaction of its own.
+		if err == nil {
+			var succeeded []uuid.UUID
+			for _, cr := range chainingRecords {
+				if transactionIDResults[cr.ChainedTransaction] {
+					succeeded = append(succeeded, cr.ChainedTransaction)
+				}
+			}
+			if len(succeeded) > 0 {
+				err = tm.transportMgr.ReleaseReliable(ctx, dbTX, succeeded...)
+			}
+		}
 		// Recurse into the sequencer manager to notify the original coordinator of chained outcomes.
 		if err == nil {
 			for _, cr := range chainingRecords {

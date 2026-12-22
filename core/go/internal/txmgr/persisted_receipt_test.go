@@ -504,6 +504,7 @@ func TestFinalizeTransactionsInsertOkEvent(t *testing.T) {
 func TestFinalizeTransactionsInsertOkChained(t *testing.T) {
 
 	ctx, txm, done := newTestTransactionManager(t, true, mockDomainContractResolve(t, "domain1"), func(conf *pldconf.TxManagerConfig, mc *mockComponents) {
+		mc.transportManager.On("ReleaseReliable", mock.Anything, mock.Anything, mock.Anything).Return(nil)
 		mc.sequencerMgr.On("HandleChainedTransactionOutcome", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return()
 
 		mc.stateMgr.On("GetTransactionStates", mock.Anything, mock.Anything, mock.Anything).Return(
@@ -583,6 +584,56 @@ func TestFinalizeTransactionsInsertOkChained(t *testing.T) {
 		"domainReceiptError": "not available"
 	}`, chainedTx.Transaction.ID, receipt.Sequence), pldtypes.JSONString(receipt).Pretty())
 
+}
+
+func TestFinalizeTransactionsReleasesStatesOfChained(t *testing.T) {
+	success := &components.ReceiptInput{ReceiptType: components.RT_Success}
+	failure := &components.ReceiptInput{ReceiptType: components.RT_FailedWithMessage, FailureMessage: "refused"}
+
+	for name, tc := range map[string]struct {
+		receipts   []*components.ReceiptInput
+		releaseErr error
+		released   int
+	}{
+		"success":                   {receipts: []*components.ReceiptInput{success}, released: 1},
+		"failure":                   {receipts: []*components.ReceiptInput{failure}},
+		"success overrides failure": {receipts: []*components.ReceiptInput{failure, success}, released: 1},
+		"release fails":             {receipts: []*components.ReceiptInput{success}, releaseErr: fmt.Errorf("pop"), released: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var released []uuid.UUID
+			ctx, txm, done := newTestTransactionManager(t, true, mockDomainContractResolve(t, "domain1"), func(conf *pldconf.TxManagerConfig, mc *mockComponents) {
+				mc.sequencerMgr.On("HandleChainedTransactionOutcome", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return().Maybe()
+				mc.transportManager.On("ReleaseReliable", mock.Anything, mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
+					released = append(released, args[2].([]uuid.UUID)...)
+				}).Return(tc.releaseErr).Maybe()
+			})
+			defer done()
+
+			var chainedTxID uuid.UUID
+			err := txm.p.Transaction(ctx, func(ctx context.Context, dbTX persistence.DBTX) error {
+				chained, err := txm.PrepareChainedPrivateTransaction(ctx, dbTX, "sender@node1", uuid.New(), "domain1", pldtypes.RandAddress(), newTestInternalTransaction("chained"), pldapi.SubmitModeAuto)
+				require.NoError(t, err)
+				chainedTxID = *chained.NewTransaction.Transaction.ID
+				return txm.ChainPrivateTransactions(ctx, dbTX, []*components.ChainedPrivateTransaction{chained})
+			})
+			require.NoError(t, err)
+
+			for _, r := range tc.receipts {
+				receipt := *r
+				receipt.TransactionID = chainedTxID
+				receipt.Domain = "domain1"
+				err = txm.p.Transaction(ctx, func(ctx context.Context, dbTX persistence.DBTX) error {
+					return txm.FinalizeTransactions(ctx, dbTX, []*components.ReceiptInput{&receipt})
+				})
+			}
+			require.Equal(t, tc.releaseErr, err)
+			require.Len(t, released, tc.released)
+			for _, txID := range released {
+				require.Equal(t, chainedTxID, txID)
+			}
+		})
+	}
 }
 
 func TestCalculateRevertErrorNoData(t *testing.T) {
@@ -1044,6 +1095,7 @@ func TestFinalizeTransactionsChainedReceiptPropagationSuccess(t *testing.T) {
 	ctx, txm, done := newTestTransactionManager(t, false,
 		mockEmptyReceiptListeners,
 		func(conf *pldconf.TxManagerConfig, mc *mockComponents) {
+			mc.transportManager.On("ReleaseReliable", mock.Anything, mock.Anything, mock.Anything).Return(nil)
 			mc.db.ExpectBegin()
 			// Mock the receipt insert (with RETURNING clause, so it's a Query)
 			mc.db.ExpectQuery("INSERT.*transaction_receipts.*RETURNING").WillReturnRows(sqlmock.NewRows([]string{"sequence"}).AddRow(1))
@@ -1269,6 +1321,7 @@ func TestFinalizeTransactionsChainedReceiptInvalidContractAddress(t *testing.T) 
 	ctx, txm, done := newTestTransactionManager(t, false,
 		mockEmptyReceiptListeners,
 		func(conf *pldconf.TxManagerConfig, mc *mockComponents) {
+			mc.transportManager.On("ReleaseReliable", mock.Anything, mock.Anything, mock.Anything).Return(nil)
 			mc.db.ExpectBegin()
 			mc.db.ExpectQuery("INSERT.*transaction_receipts.*RETURNING").WillReturnRows(sqlmock.NewRows([]string{"sequence"}).AddRow(1))
 			mc.db.ExpectExec("UPDATE.*transactions.*completed").WillReturnResult(sqlmock.NewResult(0, 1))

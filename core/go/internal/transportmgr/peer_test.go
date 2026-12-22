@@ -193,6 +193,69 @@ func TestReliableMessageResendRealDB(t *testing.T) {
 
 }
 
+func TestReliableMessageHeldUntilReleasedRealDB(t *testing.T) {
+
+	ctx, tm, tp, done := newTestTransport(t, true,
+		mockGoodTransport,
+		mockGetStateOk,
+	)
+	defer done()
+
+	mockActivateDeactivateOk(tp)
+	sentMessages := make(chan *prototk.PaladinMsg, 10)
+	tp.Functions.SendMessage = func(ctx context.Context, req *prototk.SendMessageRequest) (*prototk.SendMessageResponse, error) {
+		sentMessages <- req.Message
+		return nil, nil
+	}
+	nextStateID := func() string {
+		var sd components.StateDistribution
+		require.NoError(t, json.Unmarshal((<-sentMessages).Payload, &sd))
+		return sd.StateID
+	}
+
+	// Two messages held for different transactions, then one that is not held
+	txIDs := []uuid.UUID{uuid.New(), uuid.New()}
+	stateIDs := []string{pldtypes.RandHex(32), pldtypes.RandHex(32), pldtypes.RandHex(32)}
+	msgs := make([]*pldapi.ReliableMessage, len(stateIDs))
+	for i, stateID := range stateIDs {
+		msgs[i] = &pldapi.ReliableMessage{
+			MessageType: pldapi.RMTState.Enum(),
+			Node:        "node2",
+			Metadata: pldtypes.JSONString(&components.StateDistribution{
+				Domain:          "domain1",
+				ContractAddress: pldtypes.RandAddress().String(),
+				SchemaID:        pldtypes.RandHex(32),
+				StateID:         stateID,
+			}),
+		}
+		if i < len(txIDs) {
+			msgs[i].HeldFor = &txIDs[i]
+		}
+	}
+	err := tm.persistence.Transaction(ctx, func(ctx context.Context, dbTX persistence.DBTX) error {
+		return tm.SendReliable(ctx, dbTX, msgs...)
+	})
+	require.NoError(t, err)
+
+	// Only the message that is not held is sent
+	require.Equal(t, stateIDs[2], nextStateID())
+	require.Empty(t, sentMessages)
+
+	// A release only applies to the transaction it is for, and activates the peer if required
+	tm.reapPeer(tm.getActivePeer("node2"))
+	err = tm.persistence.Transaction(ctx, func(ctx context.Context, dbTX persistence.DBTX) error {
+		return tm.ReleaseReliable(ctx, dbTX, txIDs[1])
+	})
+	require.NoError(t, err)
+	require.Equal(t, stateIDs[1], nextStateID())
+
+	var held []*pldapi.ReliableMessage
+	err = tm.persistence.DB(ctx).Where("held_for IS NOT NULL").Find(&held).Error
+	require.NoError(t, err)
+	require.Len(t, held, 1)
+	require.Equal(t, txIDs[0], *held[0].HeldFor)
+}
+
 func TestReliableMessageSendSendQuiesceRealDB(t *testing.T) {
 
 	ctx, tm, tp, done := newTestTransport(t, true,

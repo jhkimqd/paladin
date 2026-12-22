@@ -147,3 +147,11 @@ func TestWriteSequencingActivities_DatabaseError(t *testing.T) {
 	assert.Error(t, err)
 	assert.Equal(t, dbError, err)
 }
+
+func TestDispatchedTransactions(t *testing.T) {
+	txID := uuid.New()
+	assert.Equal(t, []uuid.UUID{txID}, DispatchedTransactions([]*components.SequencingActivity{
+		{TransactionID: txID, ActivityType: string(pldapi.SequencerActivityType_Dispatch)},
+		{TransactionID: uuid.New(), ActivityType: string(pldapi.SequencerActivityType_ChainedDispatch)},
+	}))
+}
