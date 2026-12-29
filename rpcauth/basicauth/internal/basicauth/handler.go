@@ -26,7 +26,8 @@ import (
 
 // BasicAuthHandler implements the RPCAuthAPI interface
 type BasicAuthHandler struct {
-	store *CredentialsStore
+	store  *CredentialsStore
+	config *Config
 }
 
 var _ plugintk.RPCAuthAPI = (*BasicAuthHandler)(nil)
@@ -49,6 +50,7 @@ func (h *BasicAuthHandler) ConfigureRPCAuthorizer(ctx context.Context, req *prot
 	}
 
 	h.store = store
+	h.config = config
 
 	return &prototk.ConfigureRPCAuthorizerResponse{}, nil
 }
@@ -119,7 +121,13 @@ func (h *BasicAuthHandler) Authorize(ctx context.Context, req *prototk.Authorize
 		}, nil
 	}
 
-	// Basic auth: all authenticated users are authorized
+	if !h.config.isAllowed(username, req.Method) {
+		log.L(ctx).Warnf("Authorization failed: user %s is not allowed to call %s", username, req.Method)
+		return &prototk.AuthorizeResponse{
+			Authorized: false,
+		}, nil
+	}
+
 	return &prototk.AuthorizeResponse{
 		Authorized: true,
 	}, nil

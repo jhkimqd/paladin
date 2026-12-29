@@ -132,6 +132,22 @@ Add to your Paladin configuration:
 - `rpcAuthorizers`: Map of named authorization plugin configurations
 - `rpcServer.authorizers`: Ordered array of authorizer plugin names to use
 
+### Limiting Users to Methods
+
+By default every authenticated user can call every JSON-RPC method. Set `allowedMethods` in the plugin `config` to list the methods each user can call:
+
+```json
+{
+  "credentialsFile": "/path/to/users.txt",
+  "allowedMethods": {
+    "admin": ["*"],
+    "app": ["ptx_sendTransaction", "ptx_getTransactionReceipt", "pgroup_call"]
+  }
+}
+```
+
+`*` matches any number of characters, so `ptx_*` allows all the methods of a group. When `allowedMethods` is set, a user that is not listed cannot call any method. It cannot be set through `rpcAuth` in the Helm chart, which only takes the credentials.
+
 ### Configuration via Helm Charts (Customnet)
 
 When deploying Paladin nodes using Helm charts in `customnet` mode, RPC authorization can be configured directly through the values file.

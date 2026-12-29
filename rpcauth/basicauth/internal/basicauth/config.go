@@ -17,10 +17,14 @@ package basicauth
 import (
 	"encoding/json"
 	"fmt"
+	"path"
 )
 
 type Config struct {
 	CredentialsFile string `json:"credentialsFile"`
+	// AllowedMethods limits each user to the JSON-RPC methods that match one of its patterns, such as "ptx_*".
+	// When it is not set every user can call every method. When it is set, a user without an entry can call none.
+	AllowedMethods map[string][]string `json:"allowedMethods,omitempty"`
 }
 
 func parseConfig(configJSON string) (*Config, error) {
@@ -33,5 +37,26 @@ func parseConfig(configJSON string) (*Config, error) {
 		return nil, fmt.Errorf("credentialsFile is required")
 	}
 
+	for username, patterns := range config.AllowedMethods {
+		for _, pattern := range patterns {
+			if _, err := path.Match(pattern, ""); err != nil {
+				return nil, fmt.Errorf("invalid method pattern %q for user %q: %w", pattern, username, err)
+			}
+		}
+	}
+
 	return &config, nil
+}
+
+// isAllowed checks a method against the patterns of the user
+func (c *Config) isAllowed(username, method string) bool {
+	if c.AllowedMethods == nil {
+		return true
+	}
+	for _, pattern := range c.AllowedMethods[username] {
+		if matched, _ := path.Match(pattern, method); matched {
+			return true
+		}
+	}
+	return false
 }

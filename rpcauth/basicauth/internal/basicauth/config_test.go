@@ -37,6 +37,20 @@ func TestParseConfig(t *testing.T) {
 			},
 		},
 		{
+			name:        "Allowed methods",
+			configJSON:  `{"credentialsFile": "/path/to/users.txt", "allowedMethods": {"alice": ["ptx_*"]}}`,
+			expectError: false,
+			expected: &Config{
+				CredentialsFile: "/path/to/users.txt",
+				AllowedMethods:  map[string][]string{"alice": {"ptx_*"}},
+			},
+		},
+		{
+			name:        "Invalid method pattern",
+			configJSON:  `{"credentialsFile": "/path/to/users.txt", "allowedMethods": {"alice": ["ptx_["]}}`,
+			expectError: true,
+		},
+		{
 			name:        "Missing credentialsFile",
 			configJSON:  `{}`,
 			expectError: true,
