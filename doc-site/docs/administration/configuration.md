@@ -24,6 +24,7 @@
 | reliableMessageResend | Reliable message resend configuration | `string` | - |
 | reliableMessageWriter | Reliable message writer configuration | [`FlushWriterConfig`](#reliablemessagewriter) | - |
 | reliableScanRetry | Reliable scan retry configuration | [`RetryConfig`](#reliablescanretry) | - |
+| remoteKeySelector | Regex pattern for the identifiers of keys that a request from another node can create. All keys if unset. Keys that already exist can always be resolved | `string` | - |
 | rpcAuthorizers | Map of RPC authorizer configurations | [`map[string][RPCAuthorizerConfig]`](#rpcauthorizers) | - |
 | rpcServer | RPC server configuration | [`RPCServerConfig`](#rpcserver) | - |
 | sendFailureResetThreshold | Consecutive send failure threshold before resetting a peer sender loop | `int` | - |
@@ -346,6 +347,7 @@
 |-----|-------------|------|---------|
 | disableSignRPC | True to disable the keymgr_sign JSON/RPC command, in order to prevent external applications from requesting arbitrary signing using the keys of this wallet | `bool` | - |
 | identifierCache | Identifier cache configuration | [`CacheConfig`](#keymanageridentifiercache) | - |
+| remoteKeySelector | Regex pattern for the identifiers of keys that a request from another node can create. All keys if unset. Keys that already exist can always be resolved | `string` | - |
 | verifierCache | Verifier cache configuration | [`CacheConfig`](#keymanagerverifiercache) | - |
 
 ## keyManager.identifierCache

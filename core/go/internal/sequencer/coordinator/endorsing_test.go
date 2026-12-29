@@ -108,7 +108,7 @@ func setupEndorsementMocks(t *testing.T, mocks *CoordinatorDependencyMocks) *com
 	partyKey := &pldapi.KeyMappingAndVerifier{
 		Verifier: &pldapi.KeyVerifier{Verifier: partyKeyVerifier},
 	}
-	mockKeyManager.On("ResolveKeyNewDatabaseTX", mock.Anything, "party1", mock.Anything, mock.Anything).
+	mockKeyManager.On("ResolveKeyForRemoteNode", mock.Anything, "party1", mock.Anything, mock.Anything).
 		Return(partyKey, nil).Maybe()
 	mocks.AllComponents.On("KeyManager").Return(mockKeyManager).Maybe()
 	return mockKeyManager
@@ -456,7 +456,7 @@ func Test_handleEndorsementRequest_PartyKeyResolveError_RetriesThenSendsEndorsem
 
 	// Set up KeyManager to fail party key resolution; no StateManager or EndorseTransaction needed.
 	mockKeyManager := componentsmocks.NewKeyManager(t)
-	mockKeyManager.EXPECT().ResolveKeyNewDatabaseTX(mock.Anything, "party1", mock.Anything, mock.Anything).Return(nil, fmt.Errorf("key not found")).Times(2)
+	mockKeyManager.EXPECT().ResolveKeyForRemoteNode(mock.Anything, "party1", mock.Anything, mock.Anything).Return(nil, fmt.Errorf("key not found")).Times(2)
 	mocks.AllComponents.On("KeyManager").Return(mockKeyManager).Maybe()
 
 	mocks.TransportWriter.EXPECT().
@@ -466,6 +466,27 @@ func Test_handleEndorsementRequest_PartyKeyResolveError_RetriesThenSendsEndorsem
 
 	event := buildEndorsementEvent("node2")
 	c.handleEndorsementRequest(ctx, event)
+}
+
+// The party can be chosen by another node even if the request comes from this node, so the same limit applies.
+func Test_handleEndorsementRequest_FromSelf_ResolvesPartyKeyForRemoteNode(t *testing.T) {
+	ctx := t.Context()
+	c, mocks := NewCoordinatorBuilderForTesting(t, State_Active).
+		NodeName("node1").
+		WithMockTransportWriter().
+		EndorseErrorRetryMaxAttempts(1).
+		Build()
+
+	mockKeyManager := componentsmocks.NewKeyManager(t)
+	mockKeyManager.EXPECT().ResolveKeyForRemoteNode(mock.Anything, "party1", mock.Anything, mock.Anything).Return(nil, fmt.Errorf("pop")).Once()
+	mocks.AllComponents.On("KeyManager").Return(mockKeyManager)
+
+	mocks.TransportWriter.EXPECT().
+		SendEndorsementError(mock.Anything, "node1", matchEndorsementErrorMsg("tx-1", "ik-1")).
+		Return(nil).
+		Once()
+
+	c.handleEndorsementRequest(ctx, buildEndorsementEvent("node1"))
 }
 
 // An error from the domain may be transient, so the endorsement is attempted again before the requester
@@ -577,7 +598,7 @@ func Test_handleEndorsementRequest_ExpiredContext_AbandonsRetryAfterOneAttempt(t
 	// Key resolution fails with a retryable error, but the expired context stops the retry after the
 	// first attempt: a second call to the strict mock would fail the test.
 	mockKeyManager := componentsmocks.NewKeyManager(t)
-	mockKeyManager.EXPECT().ResolveKeyNewDatabaseTX(mock.Anything, "party1", mock.Anything, mock.Anything).Return(nil, fmt.Errorf("database unavailable")).Once()
+	mockKeyManager.EXPECT().ResolveKeyForRemoteNode(mock.Anything, "party1", mock.Anything, mock.Anything).Return(nil, fmt.Errorf("database unavailable")).Once()
 	mocks.AllComponents.On("KeyManager").Return(mockKeyManager).Maybe()
 
 	mocks.TransportWriter.EXPECT().

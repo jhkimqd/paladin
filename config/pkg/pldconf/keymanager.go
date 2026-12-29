@@ -24,9 +24,10 @@ type KeyManagerInlineConfig struct {
 }
 
 type KeyManagerConfig struct {
-	IdentifierCache CacheConfig `json:"identifierCache"`
-	VerifierCache   CacheConfig `json:"verifierCache"`
-	DisableSignRPC  bool        `json:"disableSignRPC"`
+	IdentifierCache   CacheConfig `json:"identifierCache"`
+	VerifierCache     CacheConfig `json:"verifierCache"`
+	DisableSignRPC    bool        `json:"disableSignRPC"`
+	RemoteKeySelector string      `json:"remoteKeySelector"` // Regex pattern conforming to https://golang.org/s/re2syntax
 }
 
 type SigningModuleConfig struct {
@@ -74,5 +75,6 @@ var KeyManagerDefaults = KeyManagerInlineConfig{
 		VerifierCache: CacheConfig{
 			Capacity: confutil.P(1000),
 		},
+		RemoteKeySelector: `.*`, // any key
 	},
 }

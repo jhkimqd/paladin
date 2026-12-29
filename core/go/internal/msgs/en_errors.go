@@ -165,6 +165,8 @@ var (
 	MsgKeyManagerSigningModuleNotFound      = pde("PD010515", "Signing module '%s' not found")
 	MsgKeyManagerPluginSignerEmptyName      = pde("PD010516", "Wallet '%s' signing module plugin name cannot be empty")
 	MsgKeyManagerPluginSignerFailInit       = pde("PD010517", "Initialization of plugin signer for wallet '%s' failed")
+	MsgKeyManagerInvalidRemoteKeySelector   = pde("PD010518", "Remote key selector '%s' invalid")
+	MsgKeyManagerRemoteCreateNotAllowed     = pde("PD010519", "Failed to resolve key '%s' for another node, which is not allowed to create it")
 
 	// Comms bus PD0106XX
 	MsgDestinationNotFound     = pde("PD010600", "Destination not found: %s")

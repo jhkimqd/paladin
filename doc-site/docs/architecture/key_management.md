@@ -141,6 +141,35 @@ You can use multiple signing modules in a single Paladin, including differently 
 modules backed by the same key store. So you can use a mix of direct mapping and key derivation
 in a single Paladin node.
 
+### Keys created for other nodes
+
+Other nodes ask for the verifiers of the identities they use on your node, and a key is created
+the first time an identifier is used. By default another node can use any identifier, so it can
+create any number of keys.
+
+Set `keyManager.remoteKeySelector` to a regular expression to limit the identifiers of the keys that
+requests from other nodes can create. It applies when a verifier is resolved for another node, when an
+endorsement is requested, and when a state needs a nullifier. A key that already exists can always be used.
+
+The expression matches any part of an identifier unless you anchor it with `^` and `$`. It needs to allow:
+
+- The identities that other nodes use before your node does, such as a Noto notary or the recipient of a
+  token transfer. You can also create these keys in advance, for example with `keymgr_resolveKey`
+- One-time identities that your applications give to other nodes, unless your node resolves them first
+- For each member of a Pente privacy group, the identity of the member followed by `.` and the group ID
+  without its `0x` prefix. This key is created when the group is deployed. If it is not allowed, another
+  node cannot deploy a new group that has the identity as a member
+
+A state that needs a nullifier from a key that is not allowed is rejected, and is not sent again. So allow an identity, or
+create its key, before you give it to other nodes.
+
+For example, this allows the identity `alice` to be used directly and as a member of new privacy groups:
+
+```yaml
+keyManager:
+  remoteKeySelector: ^alice(\.[0-9a-f]{64})?$
+```
+
 ## How it works for applications
 
 The architecture has the following core concepts:

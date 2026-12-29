@@ -17,9 +17,11 @@ package keymanager
 
 import (
 	"context"
+	"regexp"
 	"sync"
 
 	"github.com/LFDT-Paladin/paladin/common/go/pkg/i18n"
+	"github.com/LFDT-Paladin/paladin/config/pkg/confutil"
 	"github.com/LFDT-Paladin/paladin/config/pkg/pldconf"
 	"github.com/LFDT-Paladin/paladin/core/internal/components"
 	"github.com/LFDT-Paladin/paladin/core/internal/filters"
@@ -50,6 +52,7 @@ type keyManager struct {
 	verifierReverseCache    cache.Cache[string, *pldapi.KeyMappingAndVerifier]
 	walletsOrdered          []*wallet
 	walletsByName           map[string]*wallet
+	remoteKeySelector       *regexp.Regexp
 
 	allocLock       sync.Mutex
 	allocLockHolder *keyResolver
@@ -81,6 +84,11 @@ func NewKeyManager(bgCtx context.Context, conf *pldconf.KeyManagerInlineConfig) 
 }
 
 func (km *keyManager) PreInit(pic components.PreInitComponents) (*components.ManagerInitResult, error) {
+	var err error
+	remoteKeySelector := confutil.StringNotEmpty(&km.conf.RemoteKeySelector, pldconf.KeyManagerDefaults.RemoteKeySelector)
+	if km.remoteKeySelector, err = regexp.Compile(remoteKeySelector); err != nil {
+		return nil, i18n.WrapError(km.bgCtx, err, msgs.MsgKeyManagerInvalidRemoteKeySelector, remoteKeySelector)
+	}
 	km.initRPC()
 	return &components.ManagerInitResult{
 		RPCModules: []*rpcserver.RPCModule{km.rpcModule},
@@ -236,6 +244,18 @@ func (km *keyManager) ResolveKeyNewDatabaseTX(ctx context.Context, identifier, a
 		return nil, err
 	}
 	return resolvedKeys[0], nil
+}
+
+func (km *keyManager) ResolveKeyForRemoteNode(ctx context.Context, identifier, algorithm, verifierType string) (resolvedKey *pldapi.KeyMappingAndVerifier, err error) {
+	ctx = log.WithComponent(ctx, log.Component("keymanager"))
+	err = km.p.Transaction(ctx, func(ctx context.Context, dbTX persistence.DBTX) (err error) {
+		resolvedKey, err = km.KeyResolverForRemoteNode(dbTX).ResolveKey(ctx, identifier, algorithm, verifierType)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return resolvedKey, nil
 }
 
 func (km *keyManager) ResolveEthAddressNewDatabaseTX(ctx context.Context, identifier string) (ethAddress *pldtypes.EthAddress, err error) {

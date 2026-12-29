@@ -282,7 +282,7 @@ func (b *CoordinatorBuilderForTesting) HeartbeatIntervalsSinceStateChange(n int)
 }
 
 // WithKeyManagerError configures the AllComponents KeyManager mock so that
-// ResolveKeyNewDatabaseTX returns the given error.  Use this when testing paths that
+// ResolveKeyForRemoteNode returns the given error.  Use this when testing paths that
 // should abandon work when key resolution fails (e.g. an already-expired deadline).
 func (b *CoordinatorBuilderForTesting) WithKeyManagerError(err error) *CoordinatorBuilderForTesting {
 	b.keyManagerResolveErr = err
@@ -385,7 +385,7 @@ func (b *CoordinatorBuilderForTesting) Build() (*coordinator, *CoordinatorDepend
 
 	if b.keyManagerResolveErr != nil {
 		mockKeyManager := componentsmocks.NewKeyManager(b.t)
-		mockKeyManager.On("ResolveKeyNewDatabaseTX", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		mockKeyManager.On("ResolveKeyForRemoteNode", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 			Return(nil, b.keyManagerResolveErr).Maybe()
 		mocks.AllComponents.On("KeyManager").Return(mockKeyManager).Maybe()
 	}

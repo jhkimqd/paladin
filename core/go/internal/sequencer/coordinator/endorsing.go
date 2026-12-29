@@ -248,7 +248,8 @@ func (c *coordinator) endorse(ctx context.Context, e *EndorsementRequestReceived
 	if err != nil {
 		return nil, false, err
 	}
-	resolvedSigner, err := c.components.KeyManager().ResolveKeyNewDatabaseTX(ctx, unqualifiedLookup, e.AttestationRequest.Algorithm, e.AttestationRequest.VerifierType)
+	// The party is chosen by the node that assembled the transaction, even if the request comes from this node
+	resolvedSigner, err := c.components.KeyManager().ResolveKeyForRemoteNode(ctx, unqualifiedLookup, e.AttestationRequest.Algorithm, e.AttestationRequest.VerifierType)
 	if err != nil {
 		return nil, true, err
 	}

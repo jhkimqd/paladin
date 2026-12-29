@@ -771,7 +771,7 @@ func (sMgr *sequencerManager) BuildNullifiers(ctx context.Context, stateDistribu
 				continue
 			}
 
-			nullifier, err := sMgr.BuildNullifier(ctx, sMgr.components.KeyManager().KeyResolverForDBTX(dbTX), s)
+			nullifier, err := sMgr.BuildNullifier(ctx, sMgr.components.KeyManager().KeyResolverForRemoteNode(dbTX), s)
 			if err != nil {
 				return err
 			}

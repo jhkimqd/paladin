@@ -74,7 +74,7 @@ func TestReceiveMessageStateWithNullifierSendAckRealDB(t *testing.T) {
 				Return(nil).Once()
 			mkr := componentsmocks.NewKeyResolver(t)
 			mc.sequencerManager.On("BuildNullifier", mock.Anything, mkr, mock.Anything).Return(nullifier, nil)
-			mc.keyManager.On("KeyResolverForDBTX", mock.Anything).Return(mkr).Once()
+			mc.keyManager.On("KeyResolverForRemoteNode", mock.Anything).Return(mkr).Once()
 		},
 	)
 	defer done()
@@ -217,7 +217,7 @@ func TestHandleStateDistroBadNullifier(t *testing.T) {
 			mc.db.Mock.ExpectCommit()
 			mkr := componentsmocks.NewKeyResolver(t)
 			mc.sequencerManager.On("BuildNullifier", mock.Anything, mkr, mock.Anything).Return(nil, fmt.Errorf("bad nullifier"))
-			mc.keyManager.On("KeyResolverForDBTX", mock.Anything).Return(mkr).Once()
+			mc.keyManager.On("KeyResolverForRemoteNode", mock.Anything).Return(mkr).Once()
 		},
 	)
 	defer done()
@@ -503,7 +503,7 @@ func TestHandleNullifierFail(t *testing.T) {
 				Return(fmt.Errorf("pop")).Once()
 			mkr := componentsmocks.NewKeyResolver(t)
 			mc.sequencerManager.On("BuildNullifier", mock.Anything, mkr, mock.Anything).Return(nullifier, nil)
-			mc.keyManager.On("KeyResolverForDBTX", mock.Anything).Return(mkr).Once()
+			mc.keyManager.On("KeyResolverForRemoteNode", mock.Anything).Return(mkr).Once()
 		},
 	)
 	defer done()

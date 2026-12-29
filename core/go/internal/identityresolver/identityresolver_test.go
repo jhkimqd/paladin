@@ -152,7 +152,7 @@ func TestHandlePaladinMsg_ResolveVerifierRequest(t *testing.T) {
 			Type:     "ETH_ADDRESS",
 		},
 	}
-	mockKeyManager.On("ResolveKeyNewDatabaseTX", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(resolvedKey, nil)
+	mockKeyManager.On("ResolveKeyForRemoteNode", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(resolvedKey, nil)
 
 	// Mock the transport manager to send a response
 	mockTransportManager.On("Send", mock.Anything, mock.MatchedBy(func(msg *components.FireAndForgetMessageSend) bool {
@@ -722,7 +722,7 @@ func TestHandleResolveVerifierRequest_KeyFail_SendError(t *testing.T) {
 	payload, err := proto.Marshal(request)
 	require.NoError(t, err)
 
-	mockKeyManager.On("ResolveKeyNewDatabaseTX", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+	mockKeyManager.On("ResolveKeyForRemoteNode", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 		Return(nil, fmt.Errorf("key not found"))
 	// Send the error response successfully
 	mockTransportManager.On("Send", mock.Anything, mock.MatchedBy(func(msg *components.FireAndForgetMessageSend) bool {
@@ -760,7 +760,7 @@ func TestHandleResolveVerifierRequest_KeyFail_SendFail(t *testing.T) {
 	payload, err := proto.Marshal(request)
 	require.NoError(t, err)
 
-	mockKeyManager.On("ResolveKeyNewDatabaseTX", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+	mockKeyManager.On("ResolveKeyForRemoteNode", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 		Return(nil, fmt.Errorf("key not found"))
 	// Send of error response also fails
 	mockTransportManager.On("Send", mock.Anything, mock.MatchedBy(func(msg *components.FireAndForgetMessageSend) bool {
@@ -836,7 +836,7 @@ func TestHandleResolveVerifierRequest_MarshalResponseFail(t *testing.T) {
 			Type:     verifiers.ETH_ADDRESS,
 		},
 	}
-	mockKeyManager.On("ResolveKeyNewDatabaseTX", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+	mockKeyManager.On("ResolveKeyForRemoteNode", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 		Return(resolvedKey, nil)
 
 	origMarshal := protoMarshal
@@ -873,7 +873,7 @@ func TestHandleResolveVerifierRequest_MarshalErrorFail(t *testing.T) {
 	payload, err := proto.Marshal(request)
 	require.NoError(t, err)
 
-	mockKeyManager.On("ResolveKeyNewDatabaseTX", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+	mockKeyManager.On("ResolveKeyForRemoteNode", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 		Return(nil, fmt.Errorf("key not found"))
 
 	origMarshal := protoMarshal
@@ -916,7 +916,7 @@ func TestHandleResolveVerifierRequest_SendResponseFail(t *testing.T) {
 			Type:     verifiers.ETH_ADDRESS,
 		},
 	}
-	mockKeyManager.On("ResolveKeyNewDatabaseTX", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+	mockKeyManager.On("ResolveKeyForRemoteNode", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 		Return(resolvedKey, nil)
 	// Send of success response fails
 	mockTransportManager.On("Send", mock.Anything, mock.MatchedBy(func(msg *components.FireAndForgetMessageSend) bool {
