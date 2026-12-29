@@ -265,6 +265,52 @@ func TestBasicAuthHandler_Authorize_Success(t *testing.T) {
 	assert.True(t, resp.Authorized)
 }
 
+func TestBasicAuthHandler_Authorize_AllowedMethods(t *testing.T) {
+	tmpFile := createTempCredsFile(t, "")
+	t.Cleanup(func() {
+		os.Remove(tmpFile)
+	})
+	config, err := json.Marshal(&Config{
+		CredentialsFile: tmpFile,
+		AllowedMethods: map[string][]string{
+			"admin":   {"*"},
+			"app":     {"ptx_*", "pgroup_call"},
+			"nothing": {},
+		},
+	})
+	require.NoError(t, err)
+
+	handler := &BasicAuthHandler{}
+	_, err = handler.ConfigureRPCAuthorizer(context.Background(), &prototk.ConfigureRPCAuthorizerRequest{ConfigJson: string(config)})
+	require.NoError(t, err)
+
+	tests := []struct {
+		username   string
+		method     string
+		authorized bool
+	}{
+		{"admin", "keymgr_sign", true},
+		{"app", "ptx_sendTransaction", true},
+		{"app", "pgroup_call", true},
+		{"app", "pgroup_sendTransaction", false},
+		{"app", "keymgr_sign", false},
+		{"app", "ptx", false},
+		{"nothing", "ptx_call", false},
+		{"unlisted", "ptx_call", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.username+" "+tt.method, func(t *testing.T) {
+			result, _ := json.Marshal(map[string]string{"username": tt.username})
+			resp, err := handler.Authorize(context.Background(), &prototk.AuthorizeRequest{
+				ResultJson: string(result),
+				Method:     tt.method,
+			})
+			require.NoError(t, err)
+			assert.Equal(t, tt.authorized, resp.Authorized)
+		})
+	}
+}
+
 func TestBasicAuthHandler_Authorize_InvalidResult(t *testing.T) {
 	handler := setupHandlerWithCredentials(t)
 
