@@ -62,6 +62,28 @@ func (km *keyManager) KeyResolverForDBTX(dbTX persistence.DBTX) components.KeyRe
 	return iKrc.(components.KeyResolver)
 }
 
+// remoteNodeKeyResolver shares the key resolver of the DB transaction, but only creates a new key
+// if its identifier matches the configured selector.
+type remoteNodeKeyResolver struct {
+	*keyResolver
+}
+
+func (km *keyManager) KeyResolverForRemoteNode(dbTX persistence.DBTX) components.KeyResolver {
+	return &remoteNodeKeyResolver{keyResolver: km.KeyResolverForDBTX(dbTX).(*keyResolver)}
+}
+
+func (rkr *remoteNodeKeyResolver) ResolveKey(ctx context.Context, identifier, algorithm, verifierType string) (*pldapi.KeyMappingAndVerifier, error) {
+	if rkr.km.remoteKeySelector.MatchString(identifier) {
+		return rkr.keyResolver.ResolveKey(ctx, identifier, algorithm, verifierType)
+	}
+	ctx = log.WithComponent(ctx, log.Component("keyresolver"))
+	resolvedKey, err := rkr.resolveKey(ctx, identifier, algorithm, verifierType, true /* existing only */)
+	if err != nil {
+		return nil, i18n.WrapError(ctx, err, msgs.MsgKeyManagerRemoteCreateNotAllowed, identifier)
+	}
+	return resolvedKey, nil
+}
+
 func (km *keyManager) newKeyResolver(dbTX persistence.DBTX, registerCBs bool) components.KeyResolver {
 	kr := &keyResolver{
 		km:            km,
@@ -364,8 +386,8 @@ func (kr *keyResolver) resolveMapping(ctx context.Context, mapping *pldapi.KeyMa
 
 	}
 
-	// We shouldn't get here for an existing mapping
-	if requireExistingMapping {
+	// An existing key can always be given a new type of verifier
+	if isNewMapping && requireExistingMapping {
 		return nil, i18n.NewError(ctx, msgs.MsgKeyManagerExistingIdentifierNotFound, identifier)
 	}
 

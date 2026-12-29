@@ -877,6 +877,67 @@ func TestResolveKeyNewDatabaseTXFail(t *testing.T) {
 	assert.Regexp(t, "pop", err)
 }
 
+func TestPreInitInvalidRemoteKeySelector(t *testing.T) {
+	km := NewKeyManager(context.Background(), &pldconf.KeyManagerInlineConfig{
+		KeyManagerConfig: pldconf.KeyManagerConfig{RemoteKeySelector: "["},
+	})
+	_, err := km.PreInit(componentsmocks.NewAllComponents(t))
+	assert.Regexp(t, "PD010518", err)
+}
+
+func TestResolveKeyForRemoteNodeDefault(t *testing.T) {
+	ctx, km, _, done := newTestDBKeyManagerWithWallets(t, hdWalletConfig("hdwallet1", ""))
+	defer done()
+
+	_, err := km.ResolveKeyForRemoteNode(ctx, "any.new.key", algorithms.ECDSA_SECP256K1, verifiers.ETH_ADDRESS)
+	require.NoError(t, err)
+}
+
+func TestResolveKeyForRemoteNodeWithSelector(t *testing.T) {
+	ctx, km, _, done := newTestKeyManager(t, true, &pldconf.KeyManagerInlineConfig{
+		KeyManagerConfig: pldconf.KeyManagerConfig{RemoteKeySelector: `^alice(\.[0-9a-f]{64})?$`},
+		Wallets:          []*pldconf.WalletConfig{hdWalletConfig("hdwallet1", "")},
+	}, nil)
+	defer done()
+
+	countRows := func() (paths, mappings int64) {
+		require.NoError(t, km.p.NOTX().DB(ctx).Model(&DBKeyPath{}).Count(&paths).Error)
+		require.NoError(t, km.p.NOTX().DB(ctx).Model(&DBKeyMapping{}).Count(&mappings).Error)
+		return
+	}
+
+	// A new key that does not match is refused, and leaves nothing in the database
+	for _, identifier := range []string{"bob", "bob.keys.blue.42", "alice.other"} {
+		_, err := km.ResolveKeyForRemoteNode(ctx, identifier, algorithms.ECDSA_SECP256K1, verifiers.ETH_ADDRESS)
+		assert.Regexp(t, "PD010519", err)
+	}
+	paths, mappings := countRows()
+	assert.Zero(t, paths)
+	assert.Zero(t, mappings)
+
+	// New keys that match are created
+	for _, identifier := range []string{"alice", "alice." + pldtypes.RandHex(32)} {
+		_, err := km.ResolveKeyForRemoteNode(ctx, identifier, algorithms.ECDSA_SECP256K1, verifiers.ETH_ADDRESS)
+		require.NoError(t, err)
+	}
+	_, mappings = countRows()
+	assert.Equal(t, int64(2), mappings)
+
+	// The selector does not apply to this node, and once a key exists other nodes can resolve it
+	local, err := km.ResolveKeyNewDatabaseTX(ctx, "bob", algorithms.ECDSA_SECP256K1, verifiers.ETH_ADDRESS)
+	require.NoError(t, err)
+	km.identifierCache.Clear()
+	km.verifierByIdentityCache.Clear()
+	remote, err := km.ResolveKeyForRemoteNode(ctx, "bob", algorithms.ECDSA_SECP256K1, verifiers.ETH_ADDRESS)
+	require.NoError(t, err)
+	assert.Equal(t, local.Verifier.Verifier, remote.Verifier.Verifier)
+
+	// That includes a type of verifier it has not been used with
+	remote, err = km.ResolveKeyForRemoteNode(ctx, "bob", algorithms.ECDSA_SECP256K1, verifiers.HEX_ECDSA_PUBKEY_UNCOMPRESSED_0X)
+	require.NoError(t, err)
+	assert.Equal(t, local.KeyHandle, remote.KeyHandle)
+}
+
 func TestResolveEthAddressNewDatabaseTXFail(t *testing.T) {
 	ctx, km, mc, done := newTestKeyManager(t, false, &pldconf.KeyManagerInlineConfig{
 		Wallets: []*pldconf.WalletConfig{hdWalletConfig("hdwallet1", "")},

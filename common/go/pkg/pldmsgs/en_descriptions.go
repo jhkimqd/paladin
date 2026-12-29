@@ -514,9 +514,10 @@ var (
 	KeyManagerInlineConfigDisableSignRPC  = pdm("KeyManagerInlineConfig.disableSignRPC", "True to disable the keymgr_sign JSON/RPC command, in order to prevent external applications from requesting arbitrary signing using the keys of this wallet")
 
 	// KeyManagerConfig field descriptions
-	KeyManagerConfigIdentifierCache = pdm("KeyManagerConfig.identifierCache", "Identifier cache configuration")
-	KeyManagerConfigVerifierCache   = pdm("KeyManagerConfig.verifierCache", "Verifier cache configuration")
-	KeyManagerConfigDisableSignRPC  = pdm("KeyManagerConfig.disableSignRPC", "True to disable the keymgr_sign JSON/RPC command, in order to prevent external applications from requesting arbitrary signing using the keys of this wallet")
+	KeyManagerConfigIdentifierCache   = pdm("KeyManagerConfig.identifierCache", "Identifier cache configuration")
+	KeyManagerConfigVerifierCache     = pdm("KeyManagerConfig.verifierCache", "Verifier cache configuration")
+	KeyManagerConfigDisableSignRPC    = pdm("KeyManagerConfig.disableSignRPC", "True to disable the keymgr_sign JSON/RPC command, in order to prevent external applications from requesting arbitrary signing using the keys of this wallet")
+	KeyManagerConfigRemoteKeySelector = pdm("KeyManagerConfig.remoteKeySelector", "Regex pattern for the identifiers of keys that a request from another node can create. All keys if unset. Keys that already exist can always be resolved")
 
 	// SigningModuleConfig field descriptions
 	SigningModuleConfigInit   = pdm("SigningModuleConfig.init", "Signing module initialization configuration")

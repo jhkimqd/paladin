@@ -117,7 +117,7 @@ func (tm *transportManager) handleReliableMsgBatch(ctx context.Context, dbTX per
 				if sd.NullifierAlgorithm != nil && sd.NullifierVerifierType != nil && sd.NullifierPayloadType != nil {
 					// We need to build any nullifiers that are required, before we dispatch to persistence
 					var nullifier *pldapi.StateNullifier
-					nullifier, err = tm.sequencerManager.BuildNullifier(ctx, tm.keyManager.KeyResolverForDBTX(dbTX), sd)
+					nullifier, err = tm.sequencerManager.BuildNullifier(ctx, tm.keyManager.KeyResolverForRemoteNode(dbTX), sd)
 					if err == nil {
 						nullifiersToWrite[sd.Domain] = append(nullifiersToWrite[sd.Domain], nullifier)
 					}

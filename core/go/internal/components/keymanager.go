@@ -52,9 +52,16 @@ type KeyManager interface {
 	// IMPORTANT: An attempt to use a NOTX() pseudo transaction with this call will panic
 	KeyResolverForDBTX(dbTX persistence.DBTX) KeyResolver
 
+	// As KeyResolverForDBTX, for identifiers that were chosen by another node. A key that does not exist yet
+	// is only created if the identifier matches the remoteKeySelector in the configuration.
+	KeyResolverForRemoteNode(dbTX persistence.DBTX) KeyResolver
+
 	// Convenience function in code where there isn't already a database transaction, and we're happy to create a
 	// new one just to scope the lookup (cannot be called safely within a containing DB transaction)
 	ResolveKeyNewDatabaseTX(ctx context.Context, identifier, algorithm, verifierType string) (resolvedKey *pldapi.KeyMappingAndVerifier, err error)
+
+	// As ResolveKeyNewDatabaseTX, for an identifier that was chosen by another node (see KeyResolverForRemoteNode)
+	ResolveKeyForRemoteNode(ctx context.Context, identifier, algorithm, verifierType string) (resolvedKey *pldapi.KeyMappingAndVerifier, err error)
 
 	// Convenience to resolve a whole set in one new DB transaction
 	ResolveBatchNewDatabaseTX(ctx context.Context, algorithm, verifierType string, identifiers []string) (resolvedKey []*pldapi.KeyMappingAndVerifier, err error)

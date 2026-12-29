@@ -862,7 +862,7 @@ func TestSequencerManager_BuildNullifiers_Success(t *testing.T) {
 		},
 	).Once()
 	kr := componentsmocks.NewKeyResolver(t)
-	mocks.keyManager.EXPECT().KeyResolverForDBTX(dbTX).Return(kr).Once()
+	mocks.keyManager.EXPECT().KeyResolverForRemoteNode(dbTX).Return(kr).Once()
 	kr.EXPECT().ResolveKey(mock.Anything, "alice", algo, vType).Return(&pldapi.KeyMappingAndVerifier{}, nil).Once()
 	mocks.keyManager.EXPECT().Sign(mock.Anything, mock.Anything, pType, stateData.Bytes()).Return([]byte{1, 2, 3}, nil).Once()
 
@@ -898,7 +898,7 @@ func TestSequencerManager_BuildNullifiers_DuplicateIdenticalNullifierDeduped(t *
 		},
 	).Once()
 	kr := componentsmocks.NewKeyResolver(t)
-	mocks.keyManager.EXPECT().KeyResolverForDBTX(dbTX).Return(kr).Twice()
+	mocks.keyManager.EXPECT().KeyResolverForRemoteNode(dbTX).Return(kr).Twice()
 	kr.EXPECT().ResolveKey(mock.Anything, "notary", algo, vType).Return(&pldapi.KeyMappingAndVerifier{}, nil).Once()
 	kr.EXPECT().ResolveKey(mock.Anything, "alice", algo, vType).Return(&pldapi.KeyMappingAndVerifier{}, nil).Once()
 	mocks.keyManager.EXPECT().Sign(mock.Anything, mock.Anything, pType, mock.Anything).Return([]byte{1, 2, 3}, nil).Twice()
@@ -928,7 +928,7 @@ func TestSequencerManager_BuildNullifiers_ConflictingNullifiers(t *testing.T) {
 		},
 	).Once()
 	kr := componentsmocks.NewKeyResolver(t)
-	mocks.keyManager.EXPECT().KeyResolverForDBTX(dbTX).Return(kr).Twice()
+	mocks.keyManager.EXPECT().KeyResolverForRemoteNode(dbTX).Return(kr).Twice()
 	kr.EXPECT().ResolveKey(mock.Anything, "notary", algo, vType).Return(&pldapi.KeyMappingAndVerifier{}, nil).Once()
 	kr.EXPECT().ResolveKey(mock.Anything, "alice", algo, vType).Return(&pldapi.KeyMappingAndVerifier{}, nil).Once()
 	mocks.keyManager.EXPECT().Sign(mock.Anything, mock.Anything, pType, mock.Anything).Return([]byte{1, 2, 3}, nil).Once()
@@ -1693,7 +1693,7 @@ func TestSequencerManager_BuildNullifiers_ResolveKeyError(t *testing.T) {
 		},
 	).Once()
 	kr := componentsmocks.NewKeyResolver(t)
-	mocks.keyManager.EXPECT().KeyResolverForDBTX(dbTX).Return(kr).Once()
+	mocks.keyManager.EXPECT().KeyResolverForRemoteNode(dbTX).Return(kr).Once()
 	kr.EXPECT().ResolveKey(mock.Anything, "alice", algo, vType).Return(nil, errors.New("resolve failed")).Once()
 	_, err := sm.BuildNullifiers(ctx, []*components.StateDistributionWithData{{
 		StateDistribution: components.StateDistribution{

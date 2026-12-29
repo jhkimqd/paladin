@@ -275,7 +275,7 @@ func (ir *identityResolver) handleResolveVerifierRequest(ctx context.Context, me
 	var resolvedKey *pldapi.KeyMappingAndVerifier
 	unqualifiedLookup, err := pldtypes.PrivateIdentityLocator(resolveVerifierRequest.Lookup).Identity(ctx)
 	if err == nil {
-		resolvedKey, err = ir.keyManager.ResolveKeyNewDatabaseTX(ctx, unqualifiedLookup, resolveVerifierRequest.Algorithm, resolveVerifierRequest.VerifierType)
+		resolvedKey, err = ir.keyManager.ResolveKeyForRemoteNode(ctx, unqualifiedLookup, resolveVerifierRequest.Algorithm, resolveVerifierRequest.VerifierType)
 	}
 	if err == nil {
 		resolveVerifierResponse := &pbIdentityResolver.ResolveVerifierResponse{

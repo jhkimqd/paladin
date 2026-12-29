@@ -3252,7 +3252,7 @@ func newEndorsementEventForStateMachineTest(t *testing.T, fromNode string, mocks
 
 	// Fail at party key resolution so the goroutine exits as early as possible.
 	mockKeyManager := componentsmocks.NewKeyManager(t)
-	mockKeyManager.On("ResolveKeyNewDatabaseTX", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+	mockKeyManager.On("ResolveKeyForRemoteNode", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 		Return(nil, fmt.Errorf("test: goroutine exit early")).Maybe()
 	mocks.AllComponents.On("KeyManager").Return(mockKeyManager).Maybe()
 
