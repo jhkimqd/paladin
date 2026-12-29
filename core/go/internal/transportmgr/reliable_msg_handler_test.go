@@ -648,7 +648,7 @@ func TestHandlePrivacyGroupOK(t *testing.T) {
 				Return([]*pldapi.State{
 					{StateBase: pldapi.StateBase{ID: stateID, Schema: schemaID}},
 				}, nil).Once()
-			mc.groupManager.On("StoreReceivedGroup", mock.Anything, mock.Anything, "domain1", mock.Anything, mock.Anything, mock.Anything).Return(nil, nil)
+			mc.groupManager.On("StoreReceivedGroup", mock.Anything, mock.Anything, "node2", "domain1", mock.Anything, mock.Anything).Return(nil, nil)
 
 			mc.db.Mock.ExpectBegin()
 			mc.db.Mock.ExpectCommit()
@@ -755,7 +755,7 @@ func TestHandlePrivacyGroupGroupFail(t *testing.T) {
 				Return([]*pldapi.State{
 					{StateBase: pldapi.StateBase{ID: stateID, Schema: schemaID}},
 				}, nil).Once()
-			mc.groupManager.On("StoreReceivedGroup", mock.Anything, mock.Anything, "domain1", mock.Anything, mock.Anything, mock.Anything).
+			mc.groupManager.On("StoreReceivedGroup", mock.Anything, mock.Anything, "node2", "domain1", mock.Anything, mock.Anything).
 				Return(nil, fmt.Errorf("pop"))
 
 			mc.db.Mock.ExpectBegin()

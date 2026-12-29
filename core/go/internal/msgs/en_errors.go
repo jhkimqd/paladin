@@ -482,6 +482,7 @@ var (
 	MsgPGroupsJSONRPCSubscriptionNack       = pde("PD012521", "JSON/RPC subscription '%s' returned nack for message batch")
 	MsgPGroupsGenesisSaltUnset              = pde("PD012522", "Genesis salt must be set")
 	MsgPGroupsReceivedGenesisInvalid        = pde("PD012523", "Received genesis state is invalid")
+	MsgPGroupsNodeNotAccepted               = pde("PD012524", "Node '%s' is not accepted as the creator of privacy groups for domain '%s'")
 
 	// Distributed sequencer PD0126XX
 	MsgSequencerInternalError                      = pde("PD012601", "Distributed sequencer internal error: %s")
@@ -535,6 +536,7 @@ var (
 	MsgSequencerStateViewInvalid                   = pde("PD012652", "Invalid state view request %s: %s")
 	MsgSequencerStateViewUnknownAssemble           = pde("PD012653", "No state view open for assemble request %s")
 	MsgSequencerStateViewWrongNode                 = pde("PD012654", "State view for assemble request %s not captured for requesting node %s")
+	MsgSequencerGroupNotAccepted                   = pde("PD012655", "Contract %s of domain '%s' does not belong to a privacy group accepted by this node")
 
 	// Entrypoint PD0127XX
 	MsgResolveVerifierRemoteFailed = pde("PD012701", "Failed to resolve verifier on remote node with lookup %s algorithm %s: Error %s")

@@ -264,6 +264,7 @@
 
 | Key | Description | Type | Default |
 |-----|-------------|------|---------|
+| acceptGroupsFrom | Names of the nodes that can add this node to a privacy group of this domain. If set, this node does not take part in contracts of this domain that belong to no group it has created or accepted. An empty list accepts no node, and if unset all nodes are accepted | `[string]` | - |
 | allowSigning | Whether this domain allows signing | `bool` | `false` |
 | config | Domain-specific configuration | `map[string][any]` | - |
 | defaultGasLimit | Default gas limit for transactions | `uint64` | - |

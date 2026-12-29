@@ -37,6 +37,7 @@ type DomainConfig struct {
 	AllowSigning         bool             `json:"allowSigning"`
 	DefaultGasLimit      *uint64          `json:"defaultGasLimit"`
 	FixedSigningIdentity string           `json:"fixedSigningIdentity"`
+	AcceptGroupsFrom     []string         `json:"acceptGroupsFrom"` // no restriction if unset, none accepted if empty
 }
 
 type DomainInitConfig struct {

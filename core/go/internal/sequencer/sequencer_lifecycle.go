@@ -101,9 +101,10 @@ func (seq *sequencer) heartbeatLoop(ctx context.Context, heartbeatInterval time.
 // Return the sequencer for the requested contract address, instantiating it first if this is its first use.
 func (sMgr *sequencerManager) LoadSequencer(ctx context.Context, dbTX persistence.DBTX, contractAddr pldtypes.EthAddress, domainAPI components.DomainSmartContract, tx *components.PrivateTransaction) (Sequencer, error) {
 	var err error
-	if domainAPI == nil {
+	smartContract := domainAPI
+	if smartContract == nil {
 		// Does a domain exist at this address?
-		_, err = sMgr.components.DomainManager().GetSmartContractByAddress(ctx, dbTX, contractAddr)
+		smartContract, err = sMgr.components.DomainManager().GetSmartContractByAddress(ctx, dbTX, contractAddr)
 		if err != nil {
 			// Treat as a valid case, let the caller decide if it is or not
 			log.L(ctx).Debugf("no sequencer found for contract %s, assuming contract deploy: %s", contractAddr, err)
@@ -123,6 +124,13 @@ func (sMgr *sequencerManager) LoadSequencer(ctx context.Context, dbTX persistenc
 		//swap the read lock for a write lock
 		sMgr.sequencersLock.RUnlock()
 		readlock = false
+
+		// Uses the DB transaction of the caller, so this must not be done while holding the write lock
+		if err := sMgr.checkGroupAccepted(ctx, dbTX, contractAddr, smartContract); err != nil {
+			log.L(ctx).Errorf("not creating sequencer for contract %s: %s", contractAddr.String(), err)
+			return nil, err
+		}
+
 		sMgr.sequencersLock.Lock()
 		defer sMgr.sequencersLock.Unlock()
 
@@ -224,6 +232,21 @@ func (sMgr *sequencerManager) LoadSequencer(ctx context.Context, dbTX persistenc
 	}
 
 	return sMgr.sequencers[contractAddr.String()], nil
+}
+
+// The contract is indexed from the chain whether or not we accepted the group it belongs to. Without a
+// sequencer we do not endorse, coordinate or originate transactions for it.
+func (sMgr *sequencerManager) checkGroupAccepted(ctx context.Context, dbTX persistence.DBTX, contractAddr pldtypes.EthAddress, smartContract components.DomainSmartContract) error {
+	if smartContract == nil || smartContract.Domain().AcceptGroupsFrom() == nil {
+		return nil
+	}
+	domainName := smartContract.Domain().Name()
+	groups, err := sMgr.components.GroupManager().QueryGroups(ctx, dbTX,
+		query.NewQueryBuilder().Equal("domain", domainName).Equal("contractAddress", &contractAddr).Limit(1).Query())
+	if err == nil && len(groups) == 0 {
+		err = i18n.NewError(ctx, msgs.MsgSequencerGroupNotAccepted, contractAddr, domainName)
+	}
+	return err
 }
 
 // Return the sequencer only if it is already in memory. This never instantiates a new sequencer.

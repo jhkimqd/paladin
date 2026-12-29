@@ -314,6 +314,10 @@ func (d *domain) FixedSigningIdentity() string {
 	return d.fixedSigningIdentity
 }
 
+func (d *domain) AcceptGroupsFrom() []string {
+	return d.conf.AcceptGroupsFrom
+}
+
 func toProtoStates(states []*pldapi.State) []*prototk.StoredState {
 	pbStates := make([]*prototk.StoredState, len(states))
 	for i, s := range states {
