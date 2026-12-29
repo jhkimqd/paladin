@@ -56,6 +56,9 @@ type Domain interface {
 	CustomHashFunction() bool
 	FullStateAvailablityRequired() bool
 	FixedSigningIdentity() string
+	// AcceptGroupsFrom returns the names of the nodes that can add this node to a privacy group, or nil if there is
+	// no restriction. If it is not nil, this node only takes part in contracts of the privacy groups it has stored.
+	AcceptGroupsFrom() []string
 	// GetBlockHeight returns the highest block number that has been fully confirmed as
 	// processed by this domain's event stream. Equivalent to the domain's event stream
 	// CheckpointBlock(); returns -1 if no blocks have been processed yet.

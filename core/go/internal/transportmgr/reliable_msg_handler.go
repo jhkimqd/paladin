@@ -343,7 +343,7 @@ func (tm *transportManager) handleReliableMsgBatch(ctx context.Context, dbTX per
 		} else {
 			// We didn't hit an error above, we can create the PG
 			var persistErr error
-			validationErr, persistErr = tm.groupManager.StoreReceivedGroup(ctx, dbTX, pg.domain, pg.genesisTx, state)
+			validationErr, persistErr = tm.groupManager.StoreReceivedGroup(ctx, dbTX, pg.node, pg.domain, pg.genesisTx, state)
 			if persistErr != nil {
 				return nil, persistErr
 			}

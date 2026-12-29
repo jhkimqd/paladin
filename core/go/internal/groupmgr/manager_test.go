@@ -113,6 +113,7 @@ func newTestGroupManager(t *testing.T, realDB bool, conf *pldconf.GroupManagerCo
 	for _, fn := range extraSetup {
 		fn(mc, conf)
 	}
+	mc.domain.On("AcceptGroupsFrom").Return(nil).Maybe()
 
 	gm := NewGroupManager(ctx, conf)
 
@@ -807,12 +808,50 @@ func TestStoreReceivedGroupOk(t *testing.T) {
 	mc.db.Mock.ExpectCommit()
 
 	err := gm.p.Transaction(ctx, func(ctx context.Context, dbTX persistence.DBTX) error {
-		validationErr, err := gm.StoreReceivedGroup(ctx, dbTX, "domain1", txID, state)
+		validationErr, err := gm.StoreReceivedGroup(ctx, dbTX, "node2", "domain1", txID, state)
 		require.NoError(t, validationErr)
 		return err
 	})
 	require.NoError(t, err)
 
+}
+
+func TestStoreReceivedGroupAcceptGroupsFrom(t *testing.T) {
+	for name, tc := range map[string]struct {
+		acceptFrom []string
+		accepted   bool
+	}{
+		"listed":     {acceptFrom: []string{"node2", "node3"}, accepted: true},
+		"not listed": {acceptFrom: []string{"node3", "node22"}},
+		"empty list": {acceptFrom: []string{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, gm, mc, done := newTestGroupManager(t, false, &pldconf.GroupManagerConfig{}, mockEmptyMessageListeners,
+				func(mc *mockComponents, conf *pldconf.GroupManagerConfig) {
+					mc.domain.On("AcceptGroupsFrom").Return(tc.acceptFrom)
+				})
+			defer done()
+
+			mc.db.Mock.ExpectBegin()
+			if tc.accepted {
+				mc.db.Mock.ExpectExec("INSERT.*privacy_groups").WillReturnResult(driver.ResultNoRows)
+				mc.db.Mock.ExpectExec("INSERT.*privacy_group_members").WillReturnResult(driver.ResultNoRows)
+			}
+			mc.db.Mock.ExpectCommit()
+
+			err := gm.p.Transaction(ctx, func(ctx context.Context, dbTX persistence.DBTX) error {
+				validationErr, err := gm.StoreReceivedGroup(ctx, dbTX, "node2", "domain1", uuid.New(), newValidPGState())
+				if tc.accepted {
+					require.NoError(t, validationErr)
+				} else {
+					require.Regexp(t, "PD012524", validationErr)
+				}
+				return err
+			})
+			require.NoError(t, err)
+			require.NoError(t, mc.db.Mock.ExpectationsWereMet())
+		})
+	}
 }
 
 func TestStoreReceivedGroupInvalidState(t *testing.T) {
@@ -826,7 +865,7 @@ func TestStoreReceivedGroupInvalidState(t *testing.T) {
 	mc.db.Mock.ExpectBegin()
 
 	err := gm.p.Transaction(ctx, func(ctx context.Context, dbTX persistence.DBTX) error {
-		validationErr, err := gm.StoreReceivedGroup(ctx, dbTX, "domain1", txID, state)
+		validationErr, err := gm.StoreReceivedGroup(ctx, dbTX, "node2", "domain1", txID, state)
 		require.NoError(t, validationErr)
 		return err
 	})
@@ -845,7 +884,7 @@ func TestStoreReceivedGroupFailInsert(t *testing.T) {
 	mc.db.Mock.ExpectExec("INSERT.*privacy_groups").WillReturnError(fmt.Errorf("pop"))
 
 	err := gm.p.Transaction(ctx, func(ctx context.Context, dbTX persistence.DBTX) error {
-		validationErr, err := gm.StoreReceivedGroup(ctx, dbTX, "domain1", txID, state)
+		validationErr, err := gm.StoreReceivedGroup(ctx, dbTX, "node2", "domain1", txID, state)
 		require.NoError(t, validationErr)
 		return err
 	})
@@ -868,7 +907,7 @@ func TestStoreReceivedGroupFailUnknownDomain(t *testing.T) {
 	mc.db.Mock.ExpectCommit()
 
 	err := gm.p.Transaction(ctx, func(ctx context.Context, dbTX persistence.DBTX) error {
-		validationErr, err := gm.StoreReceivedGroup(ctx, dbTX, "domain2", txID, state)
+		validationErr, err := gm.StoreReceivedGroup(ctx, dbTX, "node2", "domain2", txID, state)
 		require.Regexp(t, "domain not found", validationErr)
 		return err
 	})
@@ -899,7 +938,7 @@ func TestStoreReceivedGroupFailValidationNoMembers(t *testing.T) {
 	mc.db.Mock.ExpectCommit()
 
 	err := gm.p.Transaction(ctx, func(ctx context.Context, dbTX persistence.DBTX) error {
-		validationErr, err := gm.StoreReceivedGroup(ctx, dbTX, "domain1", txID, state)
+		validationErr, err := gm.StoreReceivedGroup(ctx, dbTX, "node2", "domain1", txID, state)
 		require.Regexp(t, "PD012501", validationErr)
 		return err
 	})
@@ -929,7 +968,7 @@ func TestStoreReceivedGroupFailValidationNoSalt(t *testing.T) {
 	mc.db.Mock.ExpectCommit()
 
 	err := gm.p.Transaction(ctx, func(ctx context.Context, dbTX persistence.DBTX) error {
-		validationErr, err := gm.StoreReceivedGroup(ctx, dbTX, "domain1", txID, state)
+		validationErr, err := gm.StoreReceivedGroup(ctx, dbTX, "node2", "domain1", txID, state)
 		require.Regexp(t, "PD012522", validationErr)
 		return err
 	})
@@ -960,7 +999,7 @@ func TestStoreReceivedGroupFailValidationBadName(t *testing.T) {
 	mc.db.Mock.ExpectCommit()
 
 	err := gm.p.Transaction(ctx, func(ctx context.Context, dbTX persistence.DBTX) error {
-		validationErr, err := gm.StoreReceivedGroup(ctx, dbTX, "domain1", txID, state)
+		validationErr, err := gm.StoreReceivedGroup(ctx, dbTX, "node2", "domain1", txID, state)
 		require.Regexp(t, "PD020005", validationErr)
 		return err
 	})

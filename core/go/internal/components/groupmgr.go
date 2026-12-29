@@ -54,7 +54,7 @@ type GroupManager interface {
 	ManagerLifecycle
 
 	CreateGroup(ctx context.Context, dbTX persistence.DBTX, spec *pldapi.PrivacyGroupInput) (group *pldapi.PrivacyGroup, err error)
-	StoreReceivedGroup(context.Context, persistence.DBTX, string, uuid.UUID, *pldapi.State) (error, error)
+	StoreReceivedGroup(ctx context.Context, dbTX persistence.DBTX, fromNode, domainName string, tx uuid.UUID, state *pldapi.State) (rejectionErr, err error)
 	GetGroupByID(ctx context.Context, dbTX persistence.DBTX, domainName string, groupID pldtypes.HexBytes) (*pldapi.PrivacyGroup, error)
 	QueryGroups(ctx context.Context, dbTX persistence.DBTX, jq *query.QueryJSON) ([]*pldapi.PrivacyGroup, error)
 

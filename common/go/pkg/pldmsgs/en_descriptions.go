@@ -468,6 +468,7 @@ var (
 	DomainConfigAllowSigning         = pdm("DomainConfig.allowSigning", "Whether this domain allows signing")
 	DomainConfigDefaultGasLimit      = pdm("DomainConfig.defaultGasLimit", "Default gas limit for transactions")
 	DomainConfigFixedSigningIdentity = pdm("DomainConfig.fixedSigningIdentity", "Fixed signing identity for this domain")
+	DomainConfigAcceptGroupsFrom     = pdm("DomainConfig.acceptGroupsFrom", "Names of the nodes that can add this node to a privacy group of this domain. If set, this node does not take part in contracts of this domain that belong to no group it has created or accepted. An empty list accepts no node, and if unset all nodes are accepted")
 
 	// DomainInitConfig field descriptions
 	DomainInitConfigRetry = pdm("DomainInitConfig.retry", "Retry configuration for domain initialization")

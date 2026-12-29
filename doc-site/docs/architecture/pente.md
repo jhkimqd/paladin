@@ -127,6 +127,31 @@ The recommended way to submit transactions is to:
     - The [PrivacyGroupEVMCall](../../rreference/types/privacygroupevmcall/#privacygroupevmcall) payload is as similar to a normal `eth_call` payload as possible
     - The result is decoded for you against the ABI you supply
 
+## Accepting privacy groups
+
+By default a node takes part in every privacy group that another node adds it to. To limit this, list the
+nodes whose groups you accept in the configuration of the domain:
+
+```yaml
+domains:
+  pente:
+    acceptGroupsFrom:
+    - node1
+    - node3
+```
+
+With an empty list, the node only takes part in the groups it creates itself. If the list is set:
+
+- A group received from a node that is not in the list is rejected and not stored
+- The node does not endorse, coordinate or submit transactions for a contract of this domain unless it has stored the group.
+  This includes contracts deployed without `pgroup_createGroup`, so do not set it for a domain such as Noto that
+  does not use privacy groups
+
+All members endorse each transaction, so a group with a member on a node that rejected it cannot be used. The
+creator is not told by `pgroup_createGroup`, which returns before the other nodes receive the group. Groups that were
+stored before the list was set are still accepted. A rejected group is not sent again, so to accept it
+later it has to be created again.
+
 ## Private messaging
 
 Privacy groups also allow you to send private messages that are completely off-chain, to distribute information

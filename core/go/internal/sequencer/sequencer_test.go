@@ -1628,6 +1628,8 @@ func TestSequencerManager_handleTx_LoadSequencerError(t *testing.T) {
 	mocks.domainAPI.EXPECT().InitTransaction(ctx, mock.Anything, localTx).Run(func(_ context.Context, ptx *components.PrivateTransaction, _ *components.ResolvedTransaction) {
 		ptx.PreAssembly = &prototk.TransactionPreAssembly{}
 	}).Return(nil).Once()
+	mocks.domainAPI.EXPECT().Domain().Return(mockDomain).Once()
+	mockDomain.EXPECT().AcceptGroupsFrom().Return(nil).Once()
 	mocks.metrics.EXPECT().SetActiveSequencers(0).Once()
 	mocks.domainManager.EXPECT().GetSmartContractByAddress(ctx, nil, *contractAddr).Return(nil, errors.New("create failed")).Once()
 	err := sm.handleTx(ctx, dbTX, &components.PrivateTransaction{Address: *contractAddr}, localTx, false)
@@ -1653,6 +1655,8 @@ func TestSequencerManager_handleTx_ChainedDependsOn(t *testing.T) {
 	mocks.domainAPI.EXPECT().InitTransaction(ctx, mock.Anything, localTx).Run(func(_ context.Context, ptx *components.PrivateTransaction, _ *components.ResolvedTransaction) {
 		ptx.PreAssembly = &prototk.TransactionPreAssembly{}
 	}).Return(nil).Once()
+	mocks.domainAPI.EXPECT().Domain().Return(mockDomain).Once()
+	mockDomain.EXPECT().AcceptGroupsFrom().Return(nil).Once()
 	mocks.metrics.EXPECT().SetActiveSequencers(0).Once()
 	mocks.domainManager.EXPECT().GetSmartContractByAddress(ctx, nil, *contractAddr).Return(nil, errors.New("load failed")).Once()
 	err := sm.handleTx(ctx, dbTX, &components.PrivateTransaction{Address: *contractAddr}, localTx, false)

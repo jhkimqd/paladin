@@ -42,6 +42,7 @@ import (
 	"github.com/LFDT-Paladin/paladin/core/pkg/blockindexer"
 	"github.com/LFDT-Paladin/paladin/core/pkg/persistence"
 	"github.com/LFDT-Paladin/paladin/core/pkg/persistence/mockpersistence"
+	engineProto "github.com/LFDT-Paladin/paladin/core/pkg/proto/engine"
 	"github.com/LFDT-Paladin/paladin/sdk/go/pkg/pldapi"
 	"github.com/LFDT-Paladin/paladin/sdk/go/pkg/pldtypes"
 	"github.com/LFDT-Paladin/paladin/sdk/go/pkg/query"
@@ -239,6 +240,7 @@ func TestSequencerManager_LoadSequencer_NewSequencer(t *testing.T) {
 	mockDomain := componentsmocks.NewDomain(t)
 	mockDomain.EXPECT().GetBlockHeight().Return(int64(0))
 	mockDomain.EXPECT().Name().Return("testDomain").Maybe()
+	mockDomain.EXPECT().AcceptGroupsFrom().Return(nil).Maybe()
 	mockDomainSmartContract.EXPECT().Domain().Return(mockDomain)
 	mockDomainSmartContract.EXPECT().ContractConfig().Return(&prototk.ContractConfig{StaticCoordinator: proto.String("test-identity@test-coordinator")}).Maybe()
 	mocks.domainManager.EXPECT().GetSmartContractByAddress(ctx, mock.Anything, *contractAddr).Return(mockDomainSmartContract, nil)
@@ -1648,6 +1650,7 @@ func TestSequencerManager_LoadSequencer_WithProvidedDomainAPI(t *testing.T) {
 	mockDomain := componentsmocks.NewDomain(t)
 	mockDomain.EXPECT().GetBlockHeight().Return(int64(0))
 	mockDomain.EXPECT().Name().Return("testDomain").Maybe()
+	mockDomain.EXPECT().AcceptGroupsFrom().Return(nil).Maybe()
 	mockDomainSmartContract.EXPECT().Domain().Return(mockDomain).Maybe()
 	mockDomainSmartContract.EXPECT().ContractConfig().Return(&prototk.ContractConfig{StaticCoordinator: proto.String("test-identity@test-coordinator")}).Maybe()
 	mocks.components.EXPECT().TransportManager().Return(mocks.transportManager).Maybe()
@@ -1673,6 +1676,9 @@ func TestSequencerManager_LoadSequencer_CreationGetSmartContractError(t *testing
 	mocks := newSequencerLifecycleTestMocks(t)
 	sm := newSequencerManagerForTesting(t, mocks)
 
+	mockDomain := componentsmocks.NewDomain(t)
+	mockDomain.EXPECT().AcceptGroupsFrom().Return(nil)
+	mocks.domainAPI.EXPECT().Domain().Return(mockDomain)
 	mocks.domainManager.EXPECT().GetSmartContractByAddress(ctx, mock.Anything, *contractAddr).Return(mocks.domainAPI, nil).Once()
 	mocks.metrics.EXPECT().SetActiveSequencers(0).Once()
 	mocks.domainManager.EXPECT().GetSmartContractByAddress(ctx, nil, *contractAddr).Return(nil, errors.New("db error")).Once()
@@ -1680,6 +1686,75 @@ func TestSequencerManager_LoadSequencer_CreationGetSmartContractError(t *testing
 	result, err := sm.LoadSequencer(ctx, nil, *contractAddr, nil, nil)
 	require.Error(t, err)
 	assert.Nil(t, result)
+}
+
+func TestSequencerManager_HandleEndorsementRequest_AcceptGroupsFrom(t *testing.T) {
+	ctx := context.Background()
+	contractAddr := pldtypes.RandAddress()
+	payload, err := proto.Marshal(&engineProto.EndorsementRequest{
+		IdempotencyKey:           uuid.NewString(),
+		ContractAddress:          contractAddr.String(),
+		Party:                    "party@test-node",
+		TransactionSpecification: &prototk.TransactionSpecification{TransactionId: specTransactionID(uuid.NewString())},
+	})
+	require.NoError(t, err)
+
+	// The mock metrics have no expectation for SetActiveSequencers, so when the contract is refused
+	// the test also fails if another sequencer could have been stopped to make space for it.
+	setup := func(t *testing.T, dbTX persistence.DBTX, groups []*pldapi.PrivacyGroup, err error) (*sequencerManager, *sequencerLifecycleTestMocks) {
+		mocks := newSequencerLifecycleTestMocks(t)
+		mocks.transportManager.EXPECT().LocalNodeName().Return("test-node").Maybe()
+		mockDomain := componentsmocks.NewDomain(t)
+		mockDomain.EXPECT().Name().Return("domain1").Maybe()
+		mockDomain.EXPECT().GetBlockHeight().Return(int64(0)).Maybe()
+		mockDomain.EXPECT().AcceptGroupsFrom().Return([]string{})
+		mocks.domainAPI.EXPECT().Domain().Return(mockDomain)
+		mocks.domainAPI.EXPECT().ContractConfig().Return(&prototk.ContractConfig{StaticCoordinator: proto.String("notary@node2")}).Maybe()
+		mocks.domainManager.EXPECT().GetSmartContractByAddress(mock.Anything, mock.Anything, *contractAddr).Return(mocks.domainAPI, nil)
+		mockGroupManager := componentsmocks.NewGroupManager(t)
+		mockGroupManager.EXPECT().QueryGroups(mock.Anything, dbTX, mock.Anything).
+			Run(func(_ context.Context, _ persistence.DBTX, jq *query.QueryJSON) {
+				require.Len(t, jq.Eq, 2)
+				assert.Equal(t, "domain", jq.Eq[0].Field)
+				assert.Equal(t, "contractAddress", jq.Eq[1].Field)
+			}).
+			Return(groups, err)
+		mocks.components.EXPECT().GroupManager().Return(mockGroupManager)
+		return newSequencerManagerForTesting(t, mocks), mocks
+	}
+	endorsementRequest := &components.ReceivedMessage{FromNode: "node2", MessageID: uuid.New(), Payload: payload}
+
+	t.Run("no group", func(t *testing.T) {
+		sm, _ := setup(t, nil, nil, nil)
+		sm.handleEndorsementRequest(ctx, endorsementRequest)
+		assert.Empty(t, sm.sequencers)
+	})
+
+	// The query must be part of the caller's DB transaction, as it waits for that transaction otherwise if the
+	// database has a single connection
+	t.Run("no group in DB transaction", func(t *testing.T) {
+		dbTX := persistencemocks.NewDBTX(t)
+		sm, _ := setup(t, dbTX, nil, nil)
+		_, err := sm.LoadSequencer(ctx, dbTX, *contractAddr, nil, nil)
+		assert.Regexp(t, "PD012655", err)
+	})
+
+	t.Run("group query fails", func(t *testing.T) {
+		sm, _ := setup(t, nil, nil, errors.New("pop"))
+		_, err := sm.LoadSequencer(ctx, nil, *contractAddr, nil, nil)
+		assert.Regexp(t, "pop", err)
+		assert.Empty(t, sm.sequencers)
+	})
+
+	t.Run("known group", func(t *testing.T) {
+		sm, mocks := setup(t, nil, []*pldapi.PrivacyGroup{{}}, nil)
+		mocks.metrics.EXPECT().SetActiveSequencers(0).Once()
+		seq, err := sm.LoadSequencer(ctx, nil, *contractAddr, nil, nil)
+		require.NoError(t, err)
+		sm.sequencers[contractAddr.String()].cancelCtx()
+		seq.GetCoordinator().WaitForDone(ctx)
+		seq.GetOriginator().WaitForDone(ctx)
+	})
 }
 
 func TestSequencerManager_LoadSequencer_InvalidSelectionConfig(t *testing.T) {
@@ -1691,8 +1766,10 @@ func TestSequencerManager_LoadSequencer_InvalidSelectionConfig(t *testing.T) {
 	mockDomainSmartContract := componentsmocks.NewDomainSmartContract(t)
 	mockDomain := componentsmocks.NewDomain(t)
 	mockDomain.EXPECT().Name().Return("testDomain").Maybe()
+	mockDomain.EXPECT().AcceptGroupsFrom().Return(nil).Maybe()
 	mockDomainSmartContract.EXPECT().Domain().Return(mockDomain).Maybe()
 	mockDomainSmartContract.EXPECT().ContractConfig().Return(&prototk.ContractConfig{StaticCoordinator: proto.String("not-a-valid-locator")}).Once()
+	mocks.domainAPI.EXPECT().Domain().Return(mockDomain)
 	mocks.domainManager.EXPECT().GetSmartContractByAddress(ctx, mock.Anything, *contractAddr).Return(mocks.domainAPI, nil).Once()
 	mocks.metrics.EXPECT().SetActiveSequencers(0).Once()
 	mocks.domainManager.EXPECT().GetSmartContractByAddress(ctx, nil, *contractAddr).Return(mockDomainSmartContract, nil).Once()
@@ -1729,8 +1806,10 @@ func TestSequencerManager_LoadSequencer_ReachesTargetLimit(t *testing.T) {
 	mockDomain := componentsmocks.NewDomain(t)
 	mockDomain.EXPECT().GetBlockHeight().Return(int64(0))
 	mockDomain.EXPECT().Name().Return("testDomain").Maybe()
+	mockDomain.EXPECT().AcceptGroupsFrom().Return(nil).Maybe()
 	mockDomainSmartContract.EXPECT().Domain().Return(mockDomain).Maybe()
 	mockDomainSmartContract.EXPECT().ContractConfig().Return(&prototk.ContractConfig{StaticCoordinator: proto.String("test-identity@test-coordinator")}).Maybe()
+	mocks1.domainAPI.EXPECT().Domain().Return(mockDomain)
 	mocks1.domainManager.EXPECT().GetSmartContractByAddress(ctx, mock.Anything, *contractAddr3).Return(mocks1.domainAPI, nil).Once()
 	mocks1.domainManager.EXPECT().GetSmartContractByAddress(ctx, nil, *contractAddr3).Return(mockDomainSmartContract, nil).Once()
 	mocks1.transportManager.EXPECT().LocalNodeName().Return("test-node").Maybe()

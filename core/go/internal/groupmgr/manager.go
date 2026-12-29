@@ -19,6 +19,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sync"
 
 	"github.com/LFDT-Paladin/paladin/config/pkg/pldconf"
@@ -357,7 +358,7 @@ func (gm *groupManager) CreateGroup(ctx context.Context, dbTX persistence.DBTX, 
 	return group, nil
 }
 
-func (gm *groupManager) StoreReceivedGroup(ctx context.Context, dbTX persistence.DBTX, domainName string, tx uuid.UUID, state *pldapi.State) (rejectionErr, err error) {
+func (gm *groupManager) StoreReceivedGroup(ctx context.Context, dbTX persistence.DBTX, fromNode, domainName string, tx uuid.UUID, state *pldapi.State) (rejectionErr, err error) {
 	ctx = log.WithComponent(ctx, log.Component("groupmanager"))
 	var pgGenesis pldapi.PrivacyGroupGenesisState
 	if err := json.Unmarshal(state.Data, &pgGenesis); err != nil {
@@ -365,9 +366,12 @@ func (gm *groupManager) StoreReceivedGroup(ctx context.Context, dbTX persistence
 	}
 
 	// We need to call the domain to validate the state schema before we can insert it
-	_, _, rejectionErr = gm.validateGroupGenesisSet(ctx, domainName, &pgGenesis, false)
+	domain, _, rejectionErr := gm.validateGroupGenesisSet(ctx, domainName, &pgGenesis, false)
 	if rejectionErr != nil {
 		return rejectionErr, nil
+	}
+	if acceptFrom := domain.AcceptGroupsFrom(); acceptFrom != nil && !slices.Contains(acceptFrom, fromNode) {
+		return i18n.NewError(ctx, msgs.MsgPGroupsNodeNotAccepted, fromNode, domainName), nil
 	}
 
 	// Now do the insert

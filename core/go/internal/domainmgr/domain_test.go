@@ -303,7 +303,21 @@ func TestDomainInitStates(t *testing.T) {
 	assert.Equal(t, td.d, byAddr)
 	assert.True(t, td.d.Initialized())
 	assert.Empty(t, td.d.FixedSigningIdentity())
+	assert.Nil(t, td.d.AcceptGroupsFrom())
 
+}
+
+func TestDomainAcceptGroupsFrom(t *testing.T) {
+	// An unset list means no restriction, which must stay distinct from an empty list
+	for confJSON, expected := range map[string][]string{
+		`{}`:                             nil,
+		`{"acceptGroupsFrom":[]}`:        {},
+		`{"acceptGroupsFrom":["node2"]}`: {"node2"},
+	} {
+		var conf pldconf.DomainConfig
+		require.NoError(t, json.Unmarshal([]byte(confJSON), &conf))
+		assert.Equal(t, expected, (&domain{conf: &conf}).AcceptGroupsFrom())
+	}
 }
 
 func mockUpsertABIOk(mc *mockComponents) {
